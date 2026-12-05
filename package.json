@@ -1,0 +1,23 @@
+{
+  "name": "the-daily-psalmist",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite dev",
+    "build": "vite build",
+    "preview": "vite preview",
+    "check:compat": "vinext check"
+  },
+  "dependencies": {
+    "react": "latest",
+    "react-dom": "latest",
+    "vinext": "latest"
+  },
+  "devDependencies": {
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "typescript": "latest",
+    "vite": "latest"
+  }
+}
