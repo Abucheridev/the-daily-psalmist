@@ -17,6 +17,8 @@ function dps_core_activate() {
     // Product decision: readers sign in to comment, but comments publish immediately.
     update_option('comment_registration', 1);
     update_option('comment_moderation', 0);
+    dps_register_video_reports();
+    flush_rewrite_rules();
 }
 register_activation_hook(__FILE__, 'dps_core_activate');
 
