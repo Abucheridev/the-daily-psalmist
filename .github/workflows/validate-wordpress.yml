@@ -1,0 +1,18 @@
+name: Validate WordPress rebuild
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [wordpress-render-rebuild]
+jobs:
+  php-lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+      - name: Check PHP syntax
+        run: find wp-content -type f -name '*.php' -print0 | xargs -0 -n1 php -l
+      - name: Validate Render Blueprint YAML
+        run: ruby -e "require 'yaml'; YAML.load_file('render.yaml'); puts 'render.yaml parsed successfully'"

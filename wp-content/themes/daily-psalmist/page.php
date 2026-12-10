@@ -1,0 +1,1 @@
+<?php get_header(); ?><main class="wrap content-layout"><article><?php while (have_posts()) : the_post(); ?><h1 class="article-title"><?php the_title(); ?></h1><div class="article-content"><?php the_content(); ?></div><?php endwhile; ?></article><aside class="sidebar"></aside></main><?php get_footer(); ?>

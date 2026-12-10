@@ -4,33 +4,47 @@
 
 A multimedia digital news platform focused on timely, credible and engaging coverage of Kenya, Africa and the world.
 
-## Project status
+## Approved rebuild architecture
 
-This repository contains the new application foundation. It is separate from the legacy GitHub Pages website and its existing Supabase project. No production services have been provisioned and no deployment has been made.
+The approved direction is self-hosted WordPress on Render, with GitHub-managed code and a hybrid database strategy.
 
-## Planned platform
+- WordPress + Render MySQL 8: editorial content, user accounts, categories, pages and comments.
+- Neon PostgreSQL: separate application data and analytics only; optional until the Neon project is connected.
+- Render: WordPress hosting and a temporary onrender.com address.
+- Cloudflare: DNS, security and R2 media offload when configured.
+- Gemini: draft-only AI assistance.
+- Resend: transactional email.
 
-- Next.js App Router and TypeScript
-- Cloudflare Workers runtime, using the Cloudflare-recommended vinext toolchain
-- Supabase PostgreSQL and Supabase Auth
-- Cloudflare R2 for object storage, subject to cost and access review
-- Cloudflare Stream for video delivery, subject to evaluation
-- English and Kiswahili
-- Responsive website and installable PWA
+## Repository layout
 
-## Start here
+- Dockerfile: WordPress image with the PostgreSQL PHP driver and custom theme/plugin.
+- render.yaml: Render Blueprint for the WordPress web service and private MySQL service.
+- wp-content/themes/daily-psalmist: responsive editorial theme.
+- wp-content/plugins/daily-psalmist-core: journalist role, video reports and comment reporting.
+- wp-content/mu-plugins: deployment security defaults.
+- docs/: architecture, setup and security decisions.
 
-Read [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) before installing dependencies or configuring deployment. The Cloudflare setup is intentionally not hard-coded yet: run the official vinext initializer so it generates configuration compatible with the current toolchain.
+## Deployment
 
-## Important safeguards
+Review render.yaml in Render as a Blueprint before approving resources. The initial configuration uses the smallest paid compute plan and 10 GB persistent disks. Persistent storage is required for WordPress files and uploads.
 
-- Never commit secrets, access tokens, service-role keys, or production credentials.
-- Use environment variables and the untracked local `.env.local` file.
-- Do not connect this repository to the legacy Daily Psalmist Supabase project.
-- Do not deploy until local build, compatibility, security and editorial workflows have been tested and deployment is explicitly approved.
+No secrets are committed. Add Neon, Gemini and Resend credentials through Render environment variables only after those services are provisioned.
 
-## Product documentation
+## Initial setup after deployment
 
-- [Architecture](docs/ARCHITECTURE.md)
-- [Development setup](docs/DEVELOPMENT.md)
-- [Security baseline](docs/SECURITY.md)
+1. Complete WordPress installation using a unique administrator account.
+2. Activate Daily Psalmist Core and select The Daily Psalmist theme.
+3. Create coverage categories: Kenya, Africa, World, Business, Technology, Sports and Pep Talk.
+4. Create the main navigation and About, Contact, Privacy Policy and Editorial Policy pages.
+5. Configure the homepage and posts page.
+6. Confirm reader registration is required and comments publish immediately.
+7. Test journalist/editor permissions, video reports, comments and comment reporting.
+8. Configure database and media backups before publishing real content.
+
+## Safeguards
+
+- Never commit database passwords, API keys, tokens or production credentials.
+- Do not reuse databases or credentials from Darasani or the legacy Daily Psalmist project.
+- Do not modify unrelated Render services.
+- AI-generated editorial content remains a draft until a human editor approves it.
+- Test reader and editorial workflows before public launch.
