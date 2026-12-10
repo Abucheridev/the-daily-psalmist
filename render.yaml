@@ -1,0 +1,62 @@
+services:
+  - type: web
+    name: daily-psalmist-wordpress
+    runtime: docker
+    plan: starter
+    region: singapore
+    autoDeployTrigger: commit
+    healthCheckPath: /
+    disk:
+      name: daily-psalmist-wordpress-files
+      mountPath: /var/www/html
+      sizeGB: 10
+    envVars:
+      - key: WORDPRESS_DB_HOST
+        fromService:
+          type: pserv
+          name: daily-psalmist-mysql
+          property: host
+      - key: WORDPRESS_DB_NAME
+        fromService:
+          type: pserv
+          name: daily-psalmist-mysql
+          envVarKey: MYSQL_DATABASE
+      - key: WORDPRESS_DB_USER
+        fromService:
+          type: pserv
+          name: daily-psalmist-mysql
+          envVarKey: MYSQL_USER
+      - key: WORDPRESS_DB_PASSWORD
+        fromService:
+          type: pserv
+          name: daily-psalmist-mysql
+          envVarKey: MYSQL_PASSWORD
+      - key: WORDPRESS_CONFIG_EXTRA
+        value: "define('DISALLOW_FILE_EDIT', true); define('WP_ENVIRONMENT_TYPE', 'production');"
+      - key: NEON_DATABASE_URL
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+
+  - type: pserv
+    name: daily-psalmist-mysql
+    runtime: docker
+    repo: https://github.com/render-examples/mysql.git
+    plan: starter
+    region: singapore
+    autoDeployTrigger: off
+    disk:
+      name: daily-psalmist-mysql-data
+      mountPath: /var/lib/mysql
+      sizeGB: 10
+    envVars:
+      - key: MYSQL_DATABASE
+        value: daily_psalmist
+      - key: MYSQL_USER
+        value: daily_psalmist
+      - key: MYSQL_PASSWORD
+        generateValue: true
+      - key: MYSQL_ROOT_PASSWORD
+        generateValue: true

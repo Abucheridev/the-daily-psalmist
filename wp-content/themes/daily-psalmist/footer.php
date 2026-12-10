@@ -1,0 +1,1 @@
+<footer class="site-footer"><div class="wrap footer-inner"><div><strong style="font-family:Georgia,serif;font-size:19px">The Daily Psalmist</strong><br><small>Stories Beyond Headlines</small></div><small>© <?php echo esc_html(wp_date('Y')); ?> The Daily Psalmist. All rights reserved.</small></div></footer><?php wp_footer(); ?></body></html>
