@@ -33,12 +33,6 @@ services:
           envVarKey: MYSQL_PASSWORD
       - key: WORDPRESS_CONFIG_EXTRA
         value: "define('DISALLOW_FILE_EDIT', true); define('WP_ENVIRONMENT_TYPE', 'production');"
-      - key: NEON_DATABASE_URL
-        sync: false
-      - key: GEMINI_API_KEY
-        sync: false
-      - key: RESEND_API_KEY
-        sync: false
 
   - type: pserv
     name: daily-psalmist-mysql
