@@ -1,0 +1,270 @@
+type Role = "admin" | "editor" | "author" | "reader";
+type User = {
+  id: string; full_name: string; username: string; email: string | null;
+  role: Role; preferred_language: string; status: string;
+};
+export interface Env { DB: D1Database; }
+
+const COOKIE = "__Host-dp_session";
+const SESSION_DAYS = 7;
+const PBKDF2_ITERATIONS = 310000;
+const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
+  new Response(JSON.stringify(data), { status, headers: {
+    "content-type": "application/json; charset=utf-8",
+    "cache-control": "no-store",
+    "x-content-type-options": "nosniff",
+    ...headers,
+  }});
+const fail = (message: string, status: number) => json({ error: message }, status);
+const encoder = new TextEncoder();
+const b64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes))
+  .replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/g, "");
+const fromB64url = (value: string) => Uint8Array.from(
+  atob(value.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((value.length + 3) % 4)),
+  c => c.charCodeAt(0)
+);
+const randomToken = () => {
+  const bytes = new Uint8Array(32); crypto.getRandomValues(bytes); return b64url(bytes);
+};
+const sha256 = async (value: string) => b64url(new Uint8Array(
+  await crypto.subtle.digest("SHA-256", encoder.encode(value))
+));
+async function hashPassword(password: string) {
+  const salt = new Uint8Array(16); crypto.getRandomValues(salt);
+  const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "PBKDF2", salt, iterations: PBKDF2_ITERATIONS, hash: "SHA-256" }, key, 256
+  );
+  return `pbkdf2$${PBKDF2_ITERATIONS}$${b64url(salt)}$${b64url(new Uint8Array(bits))}`;
+}
+async function verifyPassword(password: string, stored: string) {
+  try {
+    const [kind, count, saltText, expected] = stored.split("$");
+    if (kind !== "pbkdf2" || Number(count) < 100000 || Number(count) > 1000000) return false;
+    const key = await crypto.subtle.importKey("raw", encoder.encode(password), "PBKDF2", false, ["deriveBits"]);
+    const bits = await crypto.subtle.deriveBits(
+      { name: "PBKDF2", salt: fromB64url(saltText), iterations: Number(count), hash: "SHA-256" }, key, 256
+    );
+    const actual = new Uint8Array(bits), wanted = fromB64url(expected);
+    return actual.length === wanted.length && actual.every((v, i) => v === wanted[i]);
+  } catch { return false; }
+}
+function cookie(token: string, maxAge: number) {
+  return `${COOKIE}=${token}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${maxAge}`;
+}
+function readCookie(request: Request) {
+  return request.headers.get("Cookie")?.split(";").map(v => v.trim())
+    .find(v => v.startsWith(COOKIE + "="))?.slice(COOKIE.length + 1) ?? null;
+}
+async function currentUser(request: Request, env: Env): Promise<User | null> {
+  const token = readCookie(request); if (!token) return null;
+  const tokenHash = await sha256(token);
+  const row = await env.DB.prepare(`
+    SELECT u.id, u.full_name, u.username, u.email, u.role, u.preferred_language, u.status
+    FROM sessions s JOIN users u ON u.id = s.user_id
+    WHERE s.token_hash = ? AND julianday(s.expires_at) > julianday('now') AND u.status = 'active'
+    LIMIT 1
+  `).bind(tokenHash).first<User>();
+  return row ?? null;
+}
+async function audit(env: Env, actor: string | null, action: string, type: string, entity: string | null) {
+  await env.DB.prepare(
+    "INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id) VALUES (?, ?, ?, ?, ?)"
+  ).bind(crypto.randomUUID(), actor, action, type, entity).run();
+}
+async function issueSession(env: Env, userId: string) {
+  const token = randomToken(), tokenHash = await sha256(token);
+  const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
+  await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
+    .bind(crypto.randomUUID(), userId, tokenHash, expires).run();
+  return token;
+}
+function safeUser(user: User) {
+  return { id: user.id, fullName: user.full_name, username: user.username, email: user.email,
+    role: user.role, preferredLanguage: user.preferred_language };
+}
+function slugify(value: string) {
+  return value.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "story";
+}
+async function bodyJson(request: Request): Promise<Record<string, unknown> | null> {
+  const length = Number(request.headers.get("content-length") ?? 0);
+  if (length > 20000) return null;
+  try { const value = await request.json(); return value && typeof value === "object" && !Array.isArray(value) ? value : null; }
+  catch { return null; }
+}
+function canManageArticles(user: User) { return ["admin", "editor", "author"].includes(user.role); }
+function canEdit(user: User, article: { author_id: string }) {
+  return user.role === "admin" || user.role === "editor" ||
+    (user.role === "author" && article.author_id === user.id);
+}
+
+export async function handleApi(request: Request, env: Env): Promise<Response> {
+    const url = new URL(request.url);
+    if (!["GET", "HEAD", "OPTIONS"].includes(request.method)) {
+      const origin = request.headers.get("Origin");
+      if (!origin || origin !== url.origin) return fail("Cross-origin request blocked.", 403);
+    }
+    try {
+      if (request.method === "GET" && url.pathname === "/api/health")
+        return json({ ok: true, service: "daily-psalmist-api" });
+
+      if (request.method === "GET" && url.pathname === "/api/categories") {
+        const result = await env.DB.prepare(
+          "SELECT id, name, slug, description, display_order FROM categories ORDER BY display_order, name"
+        ).all();
+        return json({ categories: result.results ?? [] });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/articles") {
+        const limit = Math.min(Math.max(Number(url.searchParams.get("limit") ?? 20) || 20, 1), 50);
+        const offset = Math.max(Number(url.searchParams.get("offset") ?? 0) || 0, 0);
+        const category = url.searchParams.get("category");
+        const sql = `
+          SELECT a.id, a.title, a.slug, a.excerpt, a.featured_image_url, a.video_url,
+                 a.external_link, a.language, a.published_at, a.views_count,
+                 c.name AS category_name, c.slug AS category_slug, u.full_name AS author_name
+          FROM articles a LEFT JOIN categories c ON c.id = a.category_id
+          LEFT JOIN users u ON u.id = a.author_id
+          WHERE a.status = 'published' AND a.published_at IS NOT NULL
+            AND a.published_at <= datetime('now')
+          ${category ? "AND c.slug = ? " : ""}
+          ORDER BY a.published_at DESC LIMIT ? OFFSET ?`;
+        const stmt = category ? env.DB.prepare(sql).bind(category, limit, offset) :
+          env.DB.prepare(sql).bind(limit, offset);
+        const result = await stmt.all();
+        return json({ articles: result.results ?? [], limit, offset });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/auth/register") {
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
+        const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
+        const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
+        const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        const language = body.preferredLanguage === "sw" ? "sw" : "en";
+        if (fullName.length < 2 || fullName.length > 100) return fail("Enter your full name.", 400);
+        if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail("Username must be 3–24 characters using letters, numbers or underscores.", 400);
+        if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return fail("Enter a valid email address.", 400);
+        if (password.length < 12 || password.length > 128) return fail("Password must be at least 12 characters.", 400);
+        const passwordHash = await hashPassword(password), id = crypto.randomUUID();
+        try {
+          await env.DB.prepare(`
+            INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status)
+            VALUES (?, ?, ?, ?, ?, 'reader', ?, 'active')
+          `).bind(id, fullName, username, email || null, passwordHash, language).run();
+        } catch { return fail("That username or email may already be registered.", 409); }
+        const token = await issueSession(env, id);
+        await audit(env, id, "reader_registered", "user", id);
+        const user = await env.DB.prepare(
+          "SELECT id, full_name, username, email, role, preferred_language, status FROM users WHERE id = ?"
+        ).bind(id).first<User>();
+        return json({ user: safeUser(user!) }, 201, { "set-cookie": cookie(token, SESSION_DAYS * 86400) });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/auth/login") {
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
+        const login = typeof body.login === "string" ? body.login.trim().toLowerCase() : "";
+        const password = typeof body.password === "string" ? body.password : "";
+        if (!login || !password || password.length > 128) return fail("Invalid username/email or password.", 401);
+        const row = await env.DB.prepare(
+          "SELECT id, password_hash, status FROM users WHERE username = ? OR email = ? LIMIT 1"
+        ).bind(login, login).first<{id:string;password_hash:string;status:string}>();
+        if (!row || row.status !== "active" || !(await verifyPassword(password, row.password_hash)))
+          return fail("Invalid username/email or password.", 401);
+        const token = await issueSession(env, row.id);
+        const user = await env.DB.prepare(
+          "SELECT id, full_name, username, email, role, preferred_language, status FROM users WHERE id = ?"
+        ).bind(row.id).first<User>();
+        return json({ user: safeUser(user!) }, 200, { "set-cookie": cookie(token, SESSION_DAYS * 86400) });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/auth/logout") {
+        const token = readCookie(request);
+        if (token) await env.DB.prepare("DELETE FROM sessions WHERE token_hash = ?").bind(await sha256(token)).run();
+        return json({ ok: true }, 200, { "set-cookie": cookie("", 0) });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/auth/me") {
+        const user = await currentUser(request, env);
+        return user ? json({ user: safeUser(user) }) : fail("Not signed in.", 401);
+      }
+
+      if (url.pathname === "/api/editor/articles" && request.method === "GET") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        const result = user.role === "author"
+          ? await env.DB.prepare("SELECT id, title, slug, status, language, updated_at FROM articles WHERE author_id = ? ORDER BY updated_at DESC LIMIT 100").bind(user.id).all()
+          : await env.DB.prepare("SELECT id, title, slug, status, language, updated_at FROM articles ORDER BY updated_at DESC LIMIT 100").all();
+        return json({ articles: result.results ?? [] });
+      }
+
+      if (url.pathname === "/api/editor/articles" && request.method === "POST") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
+        const title = typeof body.title === "string" ? body.title.trim() : "";
+        const content = typeof body.body === "string" ? body.body.trim() : "";
+        const excerpt = typeof body.excerpt === "string" ? body.excerpt.trim().slice(0, 500) : null;
+        const language = body.language === "sw" ? "sw" : "en";
+        const categoryId = typeof body.categoryId === "string" ? body.categoryId : null;
+        if (title.length < 5 || title.length > 180 || content.length < 30 || content.length > 100000)
+          return fail("A title (5–180 characters) and article body (30–100,000 characters) are required.", 400);
+        if (categoryId) {
+          const exists = await env.DB.prepare("SELECT id FROM categories WHERE id = ?").bind(categoryId).first();
+          if (!exists) return fail("Category not found.", 400);
+        }
+        const id = crypto.randomUUID(), slug = slugify(title) + "-" + id.slice(0, 8);
+        await env.DB.prepare(`
+          INSERT INTO articles (id, author_id, category_id, title, slug, excerpt, body, language, status)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'draft')
+        `).bind(id, user.id, categoryId, title, slug, excerpt, content, language).run();
+        await audit(env, user.id, "article_created", "article", id);
+        return json({ article: { id, title, slug, status: "draft" } }, 201);
+      }
+
+      const articleMatch = url.pathname.match(/^\/api\/editor\/articles\/([a-f0-9-]{36})$/i);
+      if (articleMatch && request.method === "PATCH") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        const article = await env.DB.prepare("SELECT id, author_id, status FROM articles WHERE id = ?")
+          .bind(articleMatch[1]).first<{id:string;author_id:string;status:string}>();
+        if (!article) return fail("Article not found.", 404);
+        if (!canEdit(user, article)) return fail("You cannot edit this article.", 403);
+        if (user.role === "author" && article.status === "published") return fail("Published articles must be revised by an editor.", 403);
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
+        const fields: string[] = [], values: unknown[] = [];
+        for (const [key, column, max] of [
+          ["title","title",180],["body","body",100000],["excerpt","excerpt",500]
+        ] as const) {
+          if (body[key] !== undefined) {
+            if (typeof body[key] !== "string" || !body[key].trim() || body[key].length > max)
+              return fail(`Invalid ${key}.`, 400);
+            fields.push(column + " = ?"); values.push(body[key].trim());
+          }
+        }
+        if (body.status !== undefined) {
+          const allowed = user.role === "admin" || user.role === "editor"
+            ? ["draft","review","published","archived"] : ["draft","review"];
+          if (typeof body.status !== "string" || !allowed.includes(body.status))
+            return fail("You are not allowed to set that publication status.", 403);
+          fields.push("status = ?"); values.push(body.status);
+          fields.push("published_at = ?"); values.push(body.status === "published" ? new Date().toISOString() : null);
+        }
+        if (!fields.length) return fail("No supported changes supplied.", 400);
+        fields.push("updated_at = CURRENT_TIMESTAMP");
+        values.push(article.id);
+        await env.DB.prepare("UPDATE articles SET " + fields.join(", ") + " WHERE id = ?").bind(...values).run();
+        await audit(env, user.id, "article_updated", "article", article.id);
+        return json({ ok: true });
+      }
+
+      if (url.pathname.startsWith("/api/")) return fail("Not found.", 404);
+      return fail("Not found.", 404);
+    } catch {
+      return fail("Service temporarily unavailable.", 503);
+    }
+}
