@@ -3,6 +3,7 @@
 import { FormEvent, useEffect, useState } from "react";
 
 type Mode = "login" | "register";
+type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 
 export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
@@ -50,6 +51,22 @@ export default function AccountPage() {
       setMessage(error instanceof Error ? error.message : "Connection problem. Please try again.");
     } finally { setBusy(false); }
   }
+
+  if (checkingSession) return <main className="account-shell"><p className="account-back">Loading your account…</p></main>;
+
+  if (sessionUser) return (
+    <main className="account-shell">
+      <a className="account-back" href="/">← The Daily Psalmist</a>
+      <section className="account-card">
+        <div className="account-brand-mark">DP</div>
+        <p className="eyebrow">READER ACCOUNT</p>
+        <h1>Good to see you, {sessionUser.fullName.split(" ")[0]}.</h1>
+        <p className="account-intro">You are signed in as <strong>@{sessionUser.username}</strong>. Your reader account is active.</p>
+        <a className="account-dashboard-link" href="/">Explore the latest stories</a>
+        <button className="account-signout" type="button" onClick={signOut}>Sign out</button>
+      </section>
+    </main>
+  );
 
   return (
     <main className="account-shell">
