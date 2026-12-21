@@ -84,7 +84,7 @@ function safeUser(user: User) {
     role: user.role, preferredLanguage: user.preferred_language };
 }
 function slugify(value: string) {
-  return value.normalize("NFKD").toLowerCase().replace(/[\\u0300-\\u036f]/g, "")
+  return value.normalize("NFKD").toLowerCase().replace(/[\u0300-\u036f]/g, "")
     .replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 90) || "story";
 }
 async function bodyJson(request: Request): Promise<Record<string, unknown> | null> {
