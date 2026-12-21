@@ -19,6 +19,7 @@
     "@types/react-dom": "latest",
     "typescript": "latest",
     "vite": "latest",
-    "@cloudflare/workers-types": "latest"
+    "@cloudflare/workers-types": "latest",
+    "wrangler": "latest"
   }
 }
