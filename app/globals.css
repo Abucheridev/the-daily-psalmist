@@ -155,3 +155,8 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
  .article-row { align-items:flex-start;flex-direction:column; }
  .article-actions { justify-content:flex-start; }
 }
+
+.hero-actions { display:flex;flex-wrap:wrap;align-items:center;gap:18px; }
+.secondary-link { display:inline-flex;align-items:center;gap:12px;margin-top:22px;color:var(--green);font-size:13px;font-weight:650; }
+.account-dashboard-link { display:block;width:100%;padding:14px 18px;background:var(--green);color:#fff;text-align:center;font-size:13px; }
+.account-signout { width:100%;margin-top:12px;padding:12px;border:1px solid var(--line);background:#fff;color:var(--muted);font:inherit;font-size:12px;cursor:pointer; }
