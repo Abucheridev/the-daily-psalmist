@@ -13,6 +13,8 @@
 11. Record security-sensitive administrative actions in the audit log.
 12. Keep unpublished articles and private reader data out of public APIs, search indexes and AI context.
 13. Require human editorial approval for AI-generated stories.
-14. Add CSRF/origin protections to authenticated write routes and appropriate security headers.
+14. State-changing API requests currently require a matching Origin header; retain SameSite=Strict cookies and add regression tests for cross-origin rejection.
+15. Add per-IP/per-account rate limiting and abuse monitoring to registration, login, comments and reports before public release.
+16. Add appropriate security headers and verify them in production.
 
-Before production, add dependency scanning, secret scanning, abuse monitoring, backup/restore tests and an incident-response procedure.
+Before production, add dependency scanning, secret scanning, abuse monitoring, backup/restore tests, email verification/recovery, session cleanup, rate limiting and an incident-response procedure.
