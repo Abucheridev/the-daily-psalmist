@@ -13,7 +13,8 @@
   "dependencies": {
     "react": "latest",
     "react-dom": "latest",
-    "vinext": "latest"
+    "vinext": "latest",
+    "react-server-dom-webpack": "latest"
   },
   "devDependencies": {
     "@types/react": "latest",
