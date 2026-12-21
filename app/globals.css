@@ -210,3 +210,33 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
  .story-body { font-size:16px; }
  .story-error { padding:28px 22px; }
 }
+
+.story-comments { margin:54px 0 46px;padding:28px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line); }
+.comments-heading { display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px; }
+.comments-heading h2 { margin:7px 0 0;font:500 30px var(--serif); }
+.comments-heading > span { color:var(--muted);font-size:10px; }
+.comment-form { padding:20px;background:#fff;border:1px solid var(--line); }
+.comment-form label { display:block;margin-bottom:10px;font-size:12px;font-weight:650; }
+.comment-form textarea { display:block;width:100%;padding:12px;border:1px solid var(--line);background:#fff;color:var(--ink);font:inherit;font-size:13px;line-height:1.6;resize:vertical; }
+.comment-form-footer { display:flex;align-items:center;justify-content:space-between;margin-top:10px; }
+.comment-form-footer span { color:var(--muted);font-size:10px; }
+.comment-form-footer button { padding:10px 16px;border:0;background:var(--green);color:#fff;font:inherit;font-size:11px;cursor:pointer; }
+.comment-form-footer button:disabled { opacity:.55;cursor:not-allowed; }
+.comments-signin { display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px;background:#fff;border:1px solid var(--line); }
+.comments-signin p { margin:0;color:var(--muted);font-size:12px; }
+.comments-signin a { color:var(--green);font-size:11px;font-weight:650; }
+.comment-feedback { padding:10px 12px;background:#edf3ed;color:var(--green);font-size:11px;line-height:1.6; }
+.comment-list { margin-top:18px; }
+.comments-empty { padding:24px 0;color:var(--muted);font:italic 15px var(--serif); }
+.comment-item { padding:18px 0;border-bottom:1px solid var(--line); }
+.comment-author { display:flex;align-items:baseline;gap:10px;flex-wrap:wrap; }
+.comment-author strong { font-size:12px; }
+.comment-author span { color:var(--muted);font-size:10px; }
+.comment-item > p { margin:10px 0;color:#39443d;font-size:13px;line-height:1.75;white-space:pre-wrap;overflow-wrap:anywhere; }
+.comment-report { padding:4px 0;border:0;background:transparent;color:var(--muted);font:inherit;font-size:10px;text-decoration:underline;cursor:pointer; }
+.comment-report:disabled { color:var(--green);text-decoration:none;cursor:default; }
+@media(max-width:600px) {
+ .comments-signin { align-items:flex-start;flex-direction:column; }
+ .comments-heading h2 { font-size:26px; }
+ .comment-form { padding:15px; }
+}
