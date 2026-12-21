@@ -1,32 +1,37 @@
 # Initial architecture
 
 ## Application runtime
-
-The application is planned as a Next.js App Router project running on Cloudflare Workers through vinext. Cloudflare currently recommends vinext as its default approach for new Next.js-on-Workers projects. vinext is still beta, so compatibility checks and end-to-end tests are mandatory before production use.
+The application is planned as a mobile-first web app and installable PWA hosted on Cloudflare Workers with Workers Static Assets. Use the Cloudflare-recommended toolchain for the selected framework and validate compatibility before production.
 
 ## Services
 
-| Concern | Planned service | Status |
+| Concern | Service | Status |
 |---|---|---|
 | Source control | GitHub | Repository created |
-| Web application | Next.js + TypeScript | Foundation stage |
-| Runtime and hosting | Cloudflare Workers | Not provisioned |
-| Database | New Supabase PostgreSQL project | Not provisioned |
-| Authentication | Supabase Auth | Not configured |
-| Media objects | Cloudflare R2 | Evaluation pending |
-| Video processing and delivery | Cloudflare Stream | Evaluation pending |
-| Bot protection | Cloudflare Turnstile | Not configured |
-| AI | Workers AI and approved external providers | Design stage |
-| Background jobs | Cloudflare Queues / Workflows | Design stage |
+| Web application | TypeScript web app / PWA | Foundation stage |
+| Runtime and hosting | Cloudflare Workers + Static Assets | Not deployed |
+| Database | Cloudflare D1: `daily-psalmist-db` | Created; schema verified |
+| Authentication | Worker-managed sessions + D1 | Not implemented |
+| Media objects | Cloudflare R2 | Deferred; account activation/pricing must be verified |
+| Video delivery | External video URLs initially; evaluate later | Deferred |
+| Bot protection | Cloudflare Turnstile | Free-tier setup pending |
+| AI | Gemini through a server-side Worker secret; optional Workers AI evaluation | Not configured |
+| Background jobs | Add only when required; verify free limits first | Deferred |
 
-## Trust boundaries
-
-- Browser code may use only public Supabase configuration and public anon/publishable credentials.
-- Service-role keys, Meta credentials, AI provider keys and Turnstile secrets must remain server-side.
-- Authorization must be enforced by server-side checks and PostgreSQL Row Level Security (RLS), not by hiding interface controls.
+## Data and access boundaries
+- The Worker is the only application component allowed to perform privileged D1 writes.
+- Never expose password hashes, session token hashes, private reader details or unpublished articles through public endpoints.
+- Store only hashes of session tokens. Set session cookies HttpOnly, Secure and SameSite.
+- Enforce role, ownership and publication-state checks on the server; never trust role names or permissions supplied by the browser.
 - AI-generated editorial content remains a draft until a human editor approves it.
-- Reader-facing AI must never access unpublished or unauthorised editorial content.
+- Reader-facing AI must only receive published content.
+- Validate and size-limit all user input and uploads; apply rate limits to authentication, comments and AI endpoints.
+
+## Cost guardrails
+- Prefer Cloudflare free-tier products and features.
+- Do not create subscriptions, enable billing, or provision paid products without explicit approval.
+- R2 remains disabled until its activation requirements and current free allowance are confirmed. Media uploads can be deferred; articles may temporarily reference externally hosted media URLs.
+- Do not enable Cloudflare Stream or other paid media services without a separate cost review.
 
 ## Data separation
-
-This application must use a fresh Supabase project. Do not reuse the legacy Daily Psalmist project or the Darasani project. Existing sites, data and services remain untouched.
+This application uses the dedicated Cloudflare D1 database `daily-psalmist-db`. Do not connect it to Supabase or reuse any legacy Daily Psalmist or Darasani database. Existing sites and services remain untouched.
