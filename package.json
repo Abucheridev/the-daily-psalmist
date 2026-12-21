@@ -7,7 +7,8 @@
     "dev": "vite dev",
     "build": "vite build",
     "preview": "vite preview",
-    "check:compat": "vinext check"
+    "check:compat": "vinext check",
+    "deploy": "vinext-cloudflare deploy"
   },
   "dependencies": {
     "react": "latest",
@@ -20,6 +21,9 @@
     "typescript": "latest",
     "vite": "latest",
     "@cloudflare/workers-types": "latest",
-    "wrangler": "latest"
+    "@cloudflare/vite-plugin": "latest",
+    "@vitejs/plugin-rsc": "latest",
+    "cf": "latest",
+    "@vinext/cloudflare": "latest"
   }
 }
