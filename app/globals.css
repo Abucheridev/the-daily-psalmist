@@ -240,3 +240,10 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
  .comments-heading h2 { font-size:26px; }
  .comment-form { padding:15px; }
 }
+
+.moderation-panel { margin-top:20px; }
+.report-row { display:flex;align-items:flex-start;justify-content:space-between;gap:18px;padding:18px 0;border-bottom:1px solid var(--line); }
+.report-row:last-child { border-bottom:0; }
+.report-context,.report-reason { color:var(--muted);font-size:10px;line-height:1.6; }
+.report-comment { margin:9px 0;color:var(--ink);font:italic 16px/1.55 var(--serif); }
+@media(max-width:650px) { .report-row { flex-direction:column; } }
