@@ -1,0 +1,49 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+type Story = {
+  id: string; title: string; slug: string; excerpt: string | null; body: string;
+  featured_image_url: string | null; video_url: string | null; external_link: string | null;
+  language: string; published_at: string; views_count: number;
+  category_name: string | null; author_name: string | null;
+};
+
+export default function StoryPage({ params }: { params: { slug: string } }) {
+  const [story, setStory] = useState<Story | null>(null);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`/api/articles/${encodeURIComponent(params.slug)}`)
+      .then(async response => {
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || "This story could not be found.");
+        setStory(data.article);
+      })
+      .catch(reason => setError(reason instanceof Error ? reason.message : "Unable to load this story."))
+      .finally(() => setLoading(false));
+  }, [params.slug]);
+
+  if (loading) return <main className="story-shell"><p className="stories-state">Loading story…</p></main>;
+  if (error || !story) return <main className="story-shell"><a className="account-back" href="/">← The Daily Psalmist</a><div className="story-error"><p className="eyebrow">STORY UNAVAILABLE</p><h1>We couldn't find that story.</h1><p>{error || "It may have been moved or is no longer published."}</p><a href="/">Return to the homepage</a></div></main>;
+
+  return (
+    <main className="story-shell">
+      <header className="story-header"><a className="brand" href="/"><span className="brand-mark">DP</span><span><strong>The Daily Psalmist</strong><small>STORIES BEYOND HEADLINES</small></span></a><a href="/account">Reader account ↗</a></header>
+      <article className="story-article">
+        <a className="story-back" href="/">← Back to homepage</a>
+        <p className="eyebrow">{story.category_name || "LATEST"} · {story.language.toUpperCase()}</p>
+        <h1>{story.title}</h1>
+        {story.excerpt && <p className="story-excerpt">{story.excerpt}</p>}
+        <p className="story-byline">By {story.author_name || "The Daily Psalmist"} · {new Date(story.published_at).toLocaleDateString()} · {story.views_count.toLocaleString()} views</p>
+        {story.featured_image_url && <img className="story-feature-image" src={story.featured_image_url} alt="" />}
+        {story.video_url && <p className="story-video-link"><a href={story.video_url} target="_blank" rel="noreferrer">Watch the related video ↗</a></p>}
+        <div className="story-body">{story.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
+        {story.external_link && <p className="story-source"><a href={story.external_link} target="_blank" rel="noreferrer">Read the related source ↗</a></p>}
+        <div className="story-end"><span>✦</span><p>Thank you for reading The Daily Psalmist.</p><a href="/account">Join the reader community ↗</a></div>
+      </article>
+      <footer className="site-footer"><a className="footer-brand" href="/">The Daily Psalmist</a><span>Stories Beyond Headlines</span><span>© {new Date().getFullYear()} The Daily Psalmist</span></footer>
+    </main>
+  );
+}
