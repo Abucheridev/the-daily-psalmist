@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useParams } from "next/navigation";
 
 type Story = {
   id: string; title: string; slug: string; excerpt: string | null; body: string;
@@ -9,7 +10,8 @@ type Story = {
   category_name: string | null; author_name: string | null;
 };
 
-export default function StoryPage({ params }: { params: { slug: string } }) {
+export default function StoryPage() {
+  const params = useParams<{ slug: string }>();
   const [story, setStory] = useState<Story | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
