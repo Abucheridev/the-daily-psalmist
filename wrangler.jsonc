@@ -11,7 +11,8 @@
     {
       "binding": "DB",
       "database_name": "daily-psalmist-db",
-      "database_id": "62b6f303-64c0-4b4e-a960-12af670bf0f2"
+      "database_id": "62b6f303-64c0-4b4e-a960-12af670bf0f2",
+      "migrations_dir": "migrations"
     }
   ]
 }
