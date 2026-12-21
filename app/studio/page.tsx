@@ -5,11 +5,13 @@ import { FormEvent, useEffect, useState } from "react";
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
 type Article = { id: string; title: string; slug: string; status: string; language: string; updated_at: string };
+type Report = { id: string; reason: string; details: string | null; created_at: string; comment_id: string; comment_body: string; article_title: string; reporter_name: string };
 
 export default function StudioPage() {
   const [user, setUser] = useState<User | null>(null);
   const [articles, setArticles] = useState<Article[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
+  const [reports, setReports] = useState<Report[]>([]);
   const [busy, setBusy] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
@@ -30,6 +32,10 @@ export default function StudioPage() {
       if (!articleResponse.ok) throw new Error("Editorial workspace is unavailable for this account.");
       const articleData = await articleResponse.json(); setArticles(articleData.articles || []);
       if (categoryResponse.ok) { const categoryData = await categoryResponse.json(); setCategories(categoryData.categories || []); }
+      if (["admin","editor"].includes(me.user.role)) {
+        const reportResponse = await fetch("/api/editor/comment-reports", { credentials: "same-origin" });
+        if (reportResponse.ok) { const reportData = await reportResponse.json(); setReports(reportData.reports || []); }
+      }
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load the workspace."); }
     finally { setBusy(false); }
   }
@@ -71,6 +77,29 @@ export default function StudioPage() {
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to update status."); }
   }
 
+  async function resolveReport(report: Report, action: "hide" | "dismiss") {
+    setMessage("");
+    try {
+      if (action === "hide") {
+        const hideResponse = await fetch("/api/editor/comments/" + report.comment_id, {
+          method: "PATCH", credentials: "same-origin",
+          headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "hidden" }),
+        });
+        const hideData = await hideResponse.json();
+        if (!hideResponse.ok) throw new Error(hideData.error || "Comment could not be hidden.");
+      }
+      const reportResponse = await fetch("/api/editor/comment-reports/" + report.id, {
+        method: "PATCH", credentials: "same-origin",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ status: action === "hide" ? "actioned" : "dismissed" }),
+      });
+      const reportData = await reportResponse.json();
+      if (!reportResponse.ok) throw new Error(reportData.error || "Report could not be updated.");
+      setMessage(action === "hide" ? "Comment hidden and report actioned." : "Report dismissed.");
+      await load();
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to resolve report."); }
+  }
+
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
     window.location.assign("/");
@@ -110,6 +139,14 @@ export default function StudioPage() {
               <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · Updated {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}{user?.role === "author" && article.status === "draft" && <button type="button" onClick={() => updateStatus(article.id, "review")}>Submit for review</button>}</div></article>)}</div>}
           </section>
         </div>
+        {user && ["admin","editor"].includes(user.role) && <section className="studio-panel moderation-panel">
+          <div className="article-panel-heading"><div><p className="eyebrow">COMMUNITY SAFETY</p><h2>Comment reports</h2></div><span className="article-count">{reports.length} open</span></div>
+          {reports.length === 0 ? <p className="comments-empty">No open reports. Reader comments are visible immediately and can be moderated here.</p> :
+            <div className="report-list">{reports.map(report => <article className="report-row" key={report.id}>
+              <div><p className="report-context">{report.article_title} · Reported by {report.reporter_name}</p><p className="report-comment">“{report.comment_body}”</p><p className="report-reason">Reason: {report.reason}{report.details ? " · " + report.details : ""}</p></div>
+              <div className="article-actions"><button type="button" onClick={() => resolveReport(report, "dismiss")}>Dismiss</button><button type="button" onClick={() => resolveReport(report, "hide")}>Hide comment</button></div>
+            </article>)}</div>}
+        </section>}
         <p className="studio-security">Publishing permissions are checked by the Cloudflare API. This workspace does not provide public role elevation.</p>
       </div>
     </main>
