@@ -1,42 +1,52 @@
-# Cloudflare API foundation
+# Cloudflare application and API
 
-The Worker source is in `cloudflare/worker.ts`. It is committed for review and is not deployed.
+The web application and API now run through one Vinext application on Cloudflare Workers. The application uses the Cloudflare Vite plugin and cloudflare.config.ts; the old standalone Wrangler Worker entry has been retired.
 
-## D1 binding
-Configure a D1 binding named `DB` pointing to `daily-psalmist-db` (ID: `62b6f303-64c0-4b4e-a960-12af670bf0f2`) when provisioning the Worker.
+## Runtime configuration
+
+- Worker: daily-psalmist-api
+- Entry point: vinext/server/fetch-handler
+- D1 binding: DB → daily-psalmist-db
+- Database ID: 62b6f303-64c0-4b4e-a960-12af670bf0f2
+- Public assets are served by the same Worker.
+- The catch-all route app/api/[...path]/route.ts forwards same-origin API requests to cloudflare/api.ts.
 
 ## Public routes
-- `GET /api/health`
-- `GET /api/categories`
-- `GET /api/articles?limit=20&offset=0` — published stories only; supports `category` filtering.
+
+- GET /api/health
+- GET /api/categories
+- GET /api/articles?limit=20&offset=0 — published stories only; supports category filtering.
+- GET /api/articles/{slug} — published story detail; increments its view count.
 
 ## Authentication routes
-- `POST /api/auth/register` — creates reader accounts only. Required fields: `fullName`, `username`, `password`; optional `email`, `preferredLanguage` (`en` or `sw`). Password minimum is 12 characters.
-- `POST /api/auth/login` — accepts `login` (username or email) and `password`.
-- `POST /api/auth/logout`
-- `GET /api/auth/me`
 
-Passwords are hashed with PBKDF2-HMAC-SHA-256 (310,000 iterations and a unique random salt). Session tokens are random, only their SHA-256 hashes are stored, and the browser cookie is Secure, HttpOnly and SameSite=Strict with a seven-day expiry.
+- POST /api/auth/register — creates reader accounts only. Required: fullName, username, password; optional: email, preferredLanguage (en or sw). Password minimum is 12 characters.
+- POST /api/auth/login — accepts login (username or email) and password.
+- POST /api/auth/logout
+- GET /api/auth/me
+
+Passwords use PBKDF2-HMAC-SHA-256 with a unique random salt. Session tokens are random; only SHA-256 token hashes are stored. The cookie is Secure, HttpOnly, SameSite=Strict, host-only and expires after seven days. State-changing API requests require a matching Origin header.
 
 ## Editorial routes
-- `GET /api/editor/articles` — author sees own articles; editor/admin sees all.
-- `POST /api/editor/articles` — author/editor/admin can create a draft.
-- `PATCH /api/editor/articles/{uuid}` — author can edit own drafts and submit for review; editor/admin can edit and manage publication status.
 
-Public registration never accepts a role. New accounts are always readers. There is no public endpoint to create or promote admins. Initial administrator provisioning must be performed as a separately controlled, audited owner operation after the first administrator account exists.
+- GET /api/editor/articles — authors see their own articles; editors/admins see all.
+- POST /api/editor/articles — authors/editors/admins can create drafts.
+- PATCH /api/editor/articles/{uuid} — authors can edit their own drafts and submit for review; editors/admins can manage publication status.
 
-## Important limitations before production
-This is an initial API foundation, not a production-ready authentication release. Add per-IP and per-account rate limiting, login abuse monitoring, email verification/recovery, stronger CSRF/origin checks for all write routes, session cleanup, security tests and an audited administrator bootstrap process. Review password hashing cost against Worker CPU limits and tune only with security review. Do not expose registration/login until these controls and the front end are tested.
+New registrations cannot select a role and always become readers. There is no public endpoint to create or promote administrators. First-admin provisioning remains a controlled owner operation.
 
-No R2 binding is required. Media upload and video processing remain deferred until the free-account requirements and pricing are verified. Deployment remains disabled until the user explicitly approves it.
+## Development
 
-## Local development
-The checked-in `migrations/0001_initial_schema.sql` is the reproducible baseline schema. It uses `IF NOT EXISTS` so it can be applied to an empty local D1 database or safely reconciled with the existing schema.
+- Install dependencies with npm install.
+- Run npm run check:compat to review Vinext compatibility.
+- Run npm run dev for local development.
+- Run npm run build for a production build.
+- npm run deploy is reserved for an explicitly approved deployment; do not run it without user approval.
 
-From the repository root:
-```bash
-npm install
-npx wrangler d1 migrations apply daily-psalmist-db --local
-npx wrangler dev
-```
-This starts a local Worker and uses local D1 data. It does not deploy or write to the remote production database. Do not use the `--remote` flag during local development.
+The D1 migration in migrations/0001_initial_schema.sql is the baseline schema. Use a local D1 database for development and tests. Do not point local tests at the remote database unless the user explicitly authorizes that.
+
+## Production blockers
+
+This is not yet a public-ready authentication release. Before launch, add per-IP/per-account rate limiting, login abuse monitoring, email verification and recovery, session cleanup, security tests, and audited first-admin provisioning. Review PBKDF2 CPU cost on the Workers runtime. Do not expose public registration/login until these controls and end-to-end tests are complete.
+
+No R2 binding is required. Media uploads and video processing remain deferred until the free-account requirements and pricing are verified. Deployment remains disabled until the user explicitly approves it.
