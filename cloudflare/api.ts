@@ -127,13 +127,38 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           FROM articles a LEFT JOIN categories c ON c.id = a.category_id
           LEFT JOIN users u ON u.id = a.author_id
           WHERE a.status = 'published' AND a.published_at IS NOT NULL
-            AND a.published_at <= datetime('now')
+            AND julianday(a.published_at) <= julianday('now')
           ${category ? "AND c.slug = ? " : ""}
           ORDER BY a.published_at DESC LIMIT ? OFFSET ?`;
         const stmt = category ? env.DB.prepare(sql).bind(category, limit, offset) :
           env.DB.prepare(sql).bind(limit, offset);
         const result = await stmt.all();
         return json({ articles: result.results ?? [], limit, offset });
+      }
+
+
+      const storyMatch = url.pathname.match(/^\\/api\\/articles\\/([a-z0-9-]{1,120})$/i);
+      if (request.method === "GET" && storyMatch) {
+        const slug = storyMatch[1];
+        const existing = await env.DB.prepare(`
+          SELECT id FROM articles
+          WHERE slug = ? AND status = 'published' AND published_at IS NOT NULL
+            AND julianday(published_at) <= julianday('now')
+          LIMIT 1
+        `).bind(slug).first<{id:string}>();
+        if (!existing) return fail("Story not found.", 404);
+        await env.DB.prepare("UPDATE articles SET views_count = views_count + 1 WHERE id = ?")
+          .bind(existing.id).run();
+        const article = await env.DB.prepare(`
+          SELECT a.id, a.title, a.slug, a.excerpt, a.body, a.featured_image_url,
+                 a.video_url, a.external_link, a.language, a.published_at, a.views_count,
+                 c.name AS category_name, c.slug AS category_slug, u.full_name AS author_name
+          FROM articles a LEFT JOIN categories c ON c.id = a.category_id
+          LEFT JOIN users u ON u.id = a.author_id
+          WHERE a.id = ?
+          LIMIT 1
+        `).bind(existing.id).first();
+        return json({ article });
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/register") {
