@@ -37,7 +37,8 @@ export default function StudioPage() {
 
   async function createArticle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
-    const data = new FormData(event.currentTarget);
+    const form = event.currentTarget;
+    const data = new FormData(form);
     const payload = {
       title: String(data.get("title") || ""), excerpt: String(data.get("excerpt") || ""),
       body: String(data.get("body") || ""), categoryId: String(data.get("categoryId") || "") || null,
@@ -50,7 +51,7 @@ export default function StudioPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "Draft could not be saved.");
-      event.currentTarget.reset();
+      form.reset();
       setMessage("Draft saved. It has not been published.");
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save draft."); }
