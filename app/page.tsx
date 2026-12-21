@@ -1,3 +1,5 @@
+import LatestStories from "./components/latest-stories";
+
 const sections = [
   { name: "Kenya", detail: "News and developments across the country" },
   { name: "Africa", detail: "Stories shaping the continent" },
@@ -39,6 +41,8 @@ export default function HomePage() {
           <span>New platform in development</span>
         </div>
       </section>
+
+      <LatestStories />
 
       <section className="coverage" id="sections">
         <div className="section-heading">
