@@ -62,7 +62,7 @@ async function currentUser(request: Request, env: Env): Promise<User | null> {
   const row = await env.DB.prepare(`
     SELECT u.id, u.full_name, u.username, u.email, u.role, u.preferred_language, u.status
     FROM sessions s JOIN users u ON u.id = s.user_id
-    WHERE s.token_hash = ? AND s.expires_at > datetime('now') AND u.status = 'active'
+    WHERE s.token_hash = ? AND julianday(s.expires_at) > julianday('now') AND u.status = 'active'
     LIMIT 1
   `).bind(tokenHash).first<User>();
   return row ?? null;
@@ -230,7 +230,7 @@ export default {
         const article = await env.DB.prepare("SELECT id, author_id, status FROM articles WHERE id = ?")
           .bind(articleMatch[1]).first<{id:string;author_id:string;status:string}>();
         if (!article) return fail("Article not found.", 404);
-        if (!canEdit(user, article)) return fail("You cannot edit this article.", 403);
+        if (!canEdit(user, article)) return fail("You cannot edit this article.", 403);\n        if (user.role === "author" && article.status === "published") return fail("Published articles must be revised by an editor.", 403);
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const fields: string[] = [], values: unknown[] = [];
         for (const [key, column, max] of [
