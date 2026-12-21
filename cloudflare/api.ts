@@ -137,6 +137,137 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
 
+
+      const commentsMatch = url.pathname.match(/^\\/api\\/articles\\/([a-z0-9-]{1,120})\\/comments$/i);
+      if (commentsMatch && request.method === "GET") {
+        const article = await env.DB.prepare(`
+          SELECT id FROM articles
+          WHERE slug = ? AND status = 'published' AND published_at IS NOT NULL
+            AND julianday(published_at) <= julianday('now')
+          LIMIT 1
+        `).bind(commentsMatch[1]).first<{id:string}>();
+        if (!article) return fail("Story not found.", 404);
+        const result = await env.DB.prepare(`
+          SELECT c.id, c.parent_id, c.body, c.created_at,
+                 u.full_name AS author_name, u.username
+          FROM comments c JOIN users u ON u.id = c.user_id
+          WHERE c.article_id = ? AND c.status = 'visible'
+          ORDER BY c.created_at ASC LIMIT 100
+        `).bind(article.id).all();
+        return json({ comments: result.results ?? [] });
+      }
+
+      if (commentsMatch && request.method === "POST") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in to join the conversation.", 401);
+        if (user.role !== "reader" && user.role !== "author" && user.role !== "editor" && user.role !== "admin")
+          return fail("Your account cannot comment.", 403);
+        const article = await env.DB.prepare(`
+          SELECT id FROM articles
+          WHERE slug = ? AND status = 'published' AND published_at IS NOT NULL
+            AND julianday(published_at) <= julianday('now')
+          LIMIT 1
+        `).bind(commentsMatch[1]).first<{id:string}>();
+        if (!article) return fail("Story not found.", 404);
+        const body = await bodyJson(request);
+        if (!body) return fail("Invalid request body.", 400);
+        const content = typeof body.body === "string" ? body.body.trim() : "";
+        const parentId = typeof body.parentId === "string" ? body.parentId : null;
+        if (content.length < 2 || content.length > 2000)
+          return fail("Comments must be between 2 and 2,000 characters.", 400);
+        if (parentId) {
+          const parent = await env.DB.prepare(
+            "SELECT id FROM comments WHERE id = ? AND article_id = ? AND status = 'visible'"
+          ).bind(parentId, article.id).first();
+          if (!parent) return fail("The comment you are replying to is unavailable.", 400);
+        }
+        const id = crypto.randomUUID();
+        await env.DB.prepare(
+          "INSERT INTO comments (id, article_id, user_id, parent_id, body, status) VALUES (?, ?, ?, ?, ?, 'visible')"
+        ).bind(id, article.id, user.id, parentId, content).run();
+        await audit(env, user.id, "comment_created", "comment", id);
+        const comment = await env.DB.prepare(`
+          SELECT c.id, c.parent_id, c.body, c.created_at,
+                 u.full_name AS author_name, u.username
+          FROM comments c JOIN users u ON u.id = c.user_id WHERE c.id = ?
+        `).bind(id).first();
+        return json({ comment }, 201);
+      }
+
+      const reportMatch = url.pathname.match(/^\\/api\\/comments\\/([a-f0-9-]{36})\\/report$/i);
+      if (reportMatch && request.method === "POST") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in to report a comment.", 401);
+        const body = await bodyJson(request);
+        if (!body) return fail("Invalid request body.", 400);
+        const reason = typeof body.reason === "string" ? body.reason : "";
+        const details = typeof body.details === "string" ? body.details.trim().slice(0, 500) : null;
+        if (!["spam","harassment","misinformation","other"].includes(reason))
+          return fail("Select a valid report reason.", 400);
+        const comment = await env.DB.prepare(
+          "SELECT id FROM comments WHERE id = ? AND status = 'visible'"
+        ).bind(reportMatch[1]).first();
+        if (!comment) return fail("Comment not found.", 404);
+        try {
+          const id = crypto.randomUUID();
+          await env.DB.prepare(
+            "INSERT INTO comment_reports (id, comment_id, reporter_id, reason, details) VALUES (?, ?, ?, ?, ?)"
+          ).bind(id, reportMatch[1], user.id, reason, details).run();
+        } catch { return fail("You have already reported this comment.", 409); }
+        await audit(env, user.id, "comment_reported", "comment", reportMatch[1]);
+        return json({ ok: true }, 201);
+      }
+
+      if (url.pathname === "/api/editor/comment-reports" && request.method === "GET") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin" && user.role !== "editor") return fail("Editorial access required.", 403);
+        const result = await env.DB.prepare(`
+          SELECT r.id, r.reason, r.details, r.status, r.created_at,
+                 c.id AS comment_id, c.body AS comment_body, c.status AS comment_status,
+                 a.title AS article_title, reporter.full_name AS reporter_name
+          FROM comment_reports r
+          JOIN comments c ON c.id = r.comment_id
+          JOIN articles a ON a.id = c.article_id
+          JOIN users reporter ON reporter.id = r.reporter_id
+          WHERE r.status = 'open'
+          ORDER BY r.created_at ASC LIMIT 100
+        `).all();
+        return json({ reports: result.results ?? [] });
+      }
+
+      const moderationMatch = url.pathname.match(/^\\/api\\/editor\\/comments\\/([a-f0-9-]{36})$/i);
+      if (moderationMatch && request.method === "PATCH") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin" && user.role !== "editor") return fail("Editorial access required.", 403);
+        const body = await bodyJson(request);
+        if (!body || !["visible","hidden","removed"].includes(String(body.status)))
+          return fail("Select a valid comment status.", 400);
+        const result = await env.DB.prepare(
+          "UPDATE comments SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?"
+        ).bind(body.status, moderationMatch[1]).run();
+        if (!result.meta.changes) return fail("Comment not found.", 404);
+        await audit(env, user.id, "comment_moderated", "comment", moderationMatch[1]);
+        return json({ ok: true });
+      }
+
+      const reportStatusMatch = url.pathname.match(/^\\/api\\/editor\\/comment-reports\\/([a-f0-9-]{36})$/i);
+      if (reportStatusMatch && request.method === "PATCH") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin" && user.role !== "editor") return fail("Editorial access required.", 403);
+        const body = await bodyJson(request);
+        if (!body || !["reviewed","dismissed","actioned"].includes(String(body.status)))
+          return fail("Select a valid report status.", 400);
+        const result = await env.DB.prepare(
+          "UPDATE comment_reports SET status = ? WHERE id = ? AND status = 'open'"
+        ).bind(body.status, reportStatusMatch[1]).run();
+        if (!result.meta.changes) return fail("Open report not found.", 404);
+        await audit(env, user.id, "comment_report_reviewed", "comment_report", reportStatusMatch[1]);
+        return json({ ok: true });
+      }
+
       const storyMatch = url.pathname.match(/^\\/api\\/articles\\/([a-z0-9-]{1,120})$/i);
       if (request.method === "GET" && storyMatch) {
         const slug = storyMatch[1];
