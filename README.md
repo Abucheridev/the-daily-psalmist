@@ -5,13 +5,13 @@
 A multimedia digital news platform focused on timely, credible and engaging coverage of Kenya, Africa and the world.
 
 ## Project status
-The rebuild uses Cloudflare infrastructure. The Cloudflare D1 database `daily-psalmist-db` and its initial schema have been created and verified. The application and API are in the foundation stage; nothing has been deployed to production.
+The rebuild uses Cloudflare infrastructure. The Cloudflare D1 database `daily-psalmist-db` and its initial schema have been created and verified. The reader account, editorial studio, live story listing and story reading page are committed. The application and API are configured to run through one Vinext Worker with the existing D1 database. Build and runtime validation are pending; nothing has been deployed to production.
 
 ## Platform
 - Mobile-first website and installable PWA
-- Cloudflare Workers for server-side API and hosting
+- Vinext App Router + Cloudflare Workers and Static Assets for server-side API and hosting
 - Cloudflare D1 for application data
-- Worker-managed reader authentication and sessions
+- Worker-managed reader authentication and sessions, exposed through same-origin API routes
 - Editorial roles: admin, editor, author and reader
 - English and Kiswahili support
 - Public articles, registered-reader comments, bookmarks and moderation
@@ -19,7 +19,7 @@ The rebuild uses Cloudflare infrastructure. The Cloudflare D1 database `daily-ps
 - R2 media storage deferred until free-account activation and pricing are verified
 
 ## Development
-Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECURITY.md](docs/SECURITY.md) before continuing.
+Run `npm install`, `npm run check:compat`, `npm run dev` and `npm run build` for local development and validation. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECURITY.md](docs/SECURITY.md) before continuing. GitHub Actions runs compatibility, build and TypeScript checks; it does not deploy.
 
 ## Cost and safety guardrails
 - Use free-tier services wherever practical.
