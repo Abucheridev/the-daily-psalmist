@@ -3,13 +3,11 @@
 import { FormEvent, useState } from "react";
 
 type Mode = "login" | "register";
-type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 
 export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
-  const [user, setUser] = useState<User | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,7 +30,6 @@ export default function AccountPage() {
       });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || "We could not complete that request.");
-      setUser(result.user);
       window.location.assign(["admin", "editor", "author"].includes(result.user.role) ? "/studio" : "/account");
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Connection problem. Please try again.");
