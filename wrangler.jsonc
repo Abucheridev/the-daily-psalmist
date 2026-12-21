@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "daily-psalmist-api",
+  "main": "cloudflare/worker.ts",
+  "compatibility_date": "2026-12-21",
+  "workers_dev": true,
+  "observability": {
+    "enabled": false
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "daily-psalmist-db",
+      "database_id": "62b6f303-64c0-4b4e-a960-12af670bf0f2"
+    }
+  ]
+}
