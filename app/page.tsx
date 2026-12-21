@@ -22,6 +22,7 @@ export default function HomePage() {
         <nav aria-label="Main navigation">
           <a href="#sections">Explore</a>
           <a href="#about">About</a>
+          <a href="/account">Reader account</a>
         </nav>
       </header>
 
@@ -32,7 +33,7 @@ export default function HomePage() {
           A fresh perspective on the stories shaping Kenya, Africa and our world.
           Clear reporting, useful context and conversations that matter.
         </p>
-        <a className="primary-link" href="#sections">Explore our coverage <span aria-hidden="true">→</span></a>
+        <div className="hero-actions"><a className="primary-link" href="#sections">Explore our coverage <span aria-hidden="true">→</span></a><a className="secondary-link" href="/account">Reader sign in <span aria-hidden="true">↗</span></a></div>
         <div className="hero-note">
           <span className="status-dot" />
           <span>New platform in development</span>
