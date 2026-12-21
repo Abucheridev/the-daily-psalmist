@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 
 type Mode = "login" | "register";
 
@@ -8,6 +8,21 @@ export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [sessionUser, setSessionUser] = useState<User | null>(null);
+  const [checkingSession, setCheckingSession] = useState(true);
+
+  useEffect(() => {
+    fetch("/api/auth/me", { credentials: "same-origin" })
+      .then(async response => response.ok ? (await response.json()).user : null)
+      .then(current => setSessionUser(current))
+      .catch(() => setSessionUser(null))
+      .finally(() => setCheckingSession(false));
+  }, []);
+
+  async function signOut() {
+    await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
+    setSessionUser(null);
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
