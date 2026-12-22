@@ -425,8 +425,13 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const emailWait = await consumeRateLimit(env, "verify-resend:email:" + email, 3, 3600);
         if (emailWait) return json({ error: "Please wait before requesting another verification email." }, 429, { "retry-after": String(emailWait) });
         const user = await env.DB.prepare("SELECT id, full_name FROM users WHERE email = ? AND status = 'pending' LIMIT 1").bind(email).first<{id:string;full_name:string}>();
-        if (user) { const token = await createVerificationToken(env, user.id); await sendVerificationEmail(env, request, email, user.full_name, token); }
-        return json({ ok: true, message: "If this address has an unverified account, a new verification email will be sent." });
+        let emailDiagnostic: string | undefined;
+        if (user) {
+          const token = await createVerificationToken(env, user.id);
+          const emailResult = await sendVerificationEmail(env, request, email, user.full_name, token);
+          emailDiagnostic = emailResult.diagnostic;
+        }
+        return json({ ok: true, emailDiagnostic, message: "If this address has an unverified account, a new verification email will be sent." });
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/logout") {
