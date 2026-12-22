@@ -1,5 +1,6 @@
 "use client";
 import CommentSection from "../../components/comment-section";
+import AdSlot from "../../components/ad-slot";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -40,6 +41,7 @@ export default function StoryPage() {
         <h1>{story.title}</h1>
         {story.excerpt && <p className="story-excerpt">{story.excerpt}</p>}
         <p className="story-byline">By {story.author_name || "The Daily Psalmist"} · {new Date(story.published_at).toLocaleDateString()} · {story.views_count.toLocaleString()} views</p>
+        <AdSlot placement="story_inline" />
         {story.featured_image_url && <img className="story-feature-image" src={story.featured_image_url} alt="" />}
         {story.video_url && <p className="story-video-link"><a href={story.video_url} target="_blank" rel="noreferrer">Watch the related video ↗</a></p>}
         <div className="story-body">{story.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
