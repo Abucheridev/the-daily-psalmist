@@ -79,6 +79,26 @@ async function issueSession(env: Env, userId: string) {
     .bind(crypto.randomUUID(), userId, tokenHash, expires).run();
   return token;
 }
+
+async function consumeRateLimit(env: Env, bucket: string, limit: number, windowSeconds: number) {
+  const now = Math.floor(Date.now() / 1000);
+  const bucketHash = await sha256("daily-psalmist-rate-limit:" + bucket);
+  const row = await env.DB.prepare(`
+    INSERT INTO auth_rate_limits (bucket_hash, attempts, reset_at, updated_at)
+    VALUES (?, 1, ?, ?)
+    ON CONFLICT(bucket_hash) DO UPDATE SET
+      attempts = CASE WHEN auth_rate_limits.reset_at <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+      reset_at = CASE WHEN auth_rate_limits.reset_at <= ? THEN excluded.reset_at ELSE auth_rate_limits.reset_at END,
+      updated_at = excluded.updated_at
+    RETURNING attempts, reset_at
+  `).bind(bucketHash, now + windowSeconds, now, now, now).first<{ attempts: number; reset_at: number }>();
+  if (!row) return windowSeconds;
+  if (row.attempts === 1) {
+    await env.DB.prepare("DELETE FROM auth_rate_limits WHERE reset_at < ?")
+      .bind(now - 86400).run();
+  }
+  return row.attempts > limit ? Math.max(1, row.reset_at - now) : 0;
+}
 function safeUser(user: User) {
   return { id: user.id, fullName: user.full_name, username: user.username, email: user.email,
     role: user.role, preferredLanguage: user.preferred_language };
@@ -293,6 +313,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/register") {
+        const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const retryAfter = await consumeRateLimit(env, "register:ip:" + ip, 5, 3600);
+        if (retryAfter) return json({ error: "Too many registration attempts. Try again later." }, 429, { "retry-after": String(retryAfter) });
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
         const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
@@ -319,10 +342,15 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/login") {
+        const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const ipRetryAfter = await consumeRateLimit(env, "login:ip:" + ip, 15, 900);
+        if (ipRetryAfter) return json({ error: "Too many sign-in attempts. Try again later." }, 429, { "retry-after": String(ipRetryAfter) });
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const login = typeof body.login === "string" ? body.login.trim().toLowerCase() : "";
         const password = typeof body.password === "string" ? body.password : "";
         if (!login || !password || password.length > 128) return fail("Invalid username/email or password.", 401);
+        const accountRetryAfter = await consumeRateLimit(env, "login:account:" + login, 8, 900);
+        if (accountRetryAfter) return json({ error: "Too many sign-in attempts for this account. Try again later." }, 429, { "retry-after": String(accountRetryAfter) });
         const row = await env.DB.prepare(
           "SELECT id, password_hash, status FROM users WHERE username = ? OR email = ? LIMIT 1"
         ).bind(login, login).first<{id:string;password_hash:string;status:string}>();
