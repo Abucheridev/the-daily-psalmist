@@ -99,14 +99,22 @@ async function consumeRateLimit(env: Env, bucket: string, limit: number, windowS
   }
   return row.attempts > limit ? Math.max(1, row.reset_at - now) : 0;
 }
-async function sendVerificationEmail(env: Env, request: Request, email: string, fullName: string, token: string) {
-  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return false;
-  const origin = (env.APP_URL || new URL(request.url).origin).replace(/\/+$/, "");
+async function sendVerificationEmail(env: Env, request: Request, email: string, fullName: string, token: string): Promise<{ ok: boolean; diagnostic?: string }> {
+  if (!env.RESEND_API_KEY) return { ok: false, diagnostic: "missing_resend_api_key" };
+  if (!env.EMAIL_FROM) return { ok: false, diagnostic: "missing_email_from" };
+  const origin = (env.APP_URL || new URL(request.url).origin).replace(/\\/+$/, "");
   const link = origin + '/verify-email?token=' + encodeURIComponent(token);
   const safeName = fullName.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] || c));
   const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;line-height:1.6"><h1>Verify your email</h1><p>Hello ' + safeName + ',</p><p>Thanks for joining The Daily Psalmist. Confirm your email address to activate your reader account.</p><p><a href="' + link + '">Verify email address</a></p><p>This link expires in 24 hours and can only be used once. If you did not create this account, ignore this message.</p><p>The Daily Psalmist - Stories Beyond Headlines</p></div>';
-  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: 'Verify your email - The Daily Psalmist', html, text: 'Hello ' + fullName + ', verify your email to activate your account: ' + link + '. This link expires in 24 hours.' }) });
-  return response.ok;
+  try {
+    const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: 'Verify your email - The Daily Psalmist', html, text: 'Hello ' + fullName + ', verify your email to activate your account: ' + link + '. This link expires in 24 hours.' }) });
+    if (response.ok) return { ok: true };
+    let providerName = "unknown";
+    try { const body = await response.json() as { name?: string }; if (typeof body.name === "string") providerName = body.name.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 40) || "unknown"; } catch {}
+    return { ok: false, diagnostic: "resend_http_" + response.status + "_" + providerName };
+  } catch (error) {
+    return { ok: false, diagnostic: "resend_network_" + (error instanceof Error ? error.name : "Error") };
+  }
 }
 async function createVerificationToken(env: Env, userId: string) {
   await env.DB.prepare('DELETE FROM email_verification_tokens WHERE user_id = ?').bind(userId).run();
@@ -359,10 +367,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           diagnosticStage = "registration.create_verification_token";
           const token = await createVerificationToken(env, id);
           diagnosticStage = "registration.send_verification_email";
-          const emailSent = await sendVerificationEmail(env, request, email, fullName, token);
+          const emailResult = await sendVerificationEmail(env, request, email, fullName, token);
           diagnosticStage = "registration.audit";
           await audit(env, id, "reader_registered_pending_verification", "user", id);
-          return json({ verificationPending: true, emailSent, email, message: emailSent ? "Account created. Check your inbox for a verification link." : "Your account is saved but the verification email could not be sent yet. Please try resending later." }, 201);
+          return json({ verificationPending: true, emailSent: emailResult.ok, emailDiagnostic: emailResult.diagnostic, email, message: emailResult.ok ? "Account created. Check your inbox for a verification link." : "Your account is saved but the verification email could not be sent yet. Please try resending later." }, 201);
         } catch {
           return json({ verificationPending: true, emailSent: false, email, message: "Your account is saved, but we could not send the verification email. Please try again shortly." }, 201);
         }
