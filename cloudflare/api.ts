@@ -182,6 +182,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!user) return fail("Sign in to join the conversation.", 401);
         if (user.role !== "reader" && user.role !== "author" && user.role !== "editor" && user.role !== "admin")
           return fail("Your account cannot comment.", 403);
+        const commentRetryAfter = await consumeRateLimit(env, "comment:user:" + user.id, 3, 60);
+        if (commentRetryAfter) return json({ error: "You are commenting too quickly. Please wait before trying again." }, 429, { "retry-after": String(commentRetryAfter) });
         const article = await env.DB.prepare(`
           SELECT id FROM articles
           WHERE slug = ? AND status = 'published' AND published_at IS NOT NULL
@@ -218,6 +220,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (reportMatch && request.method === "POST") {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in to report a comment.", 401);
+        const reportRetryAfter = await consumeRateLimit(env, "report:user:" + user.id, 10, 86400);
+        if (reportRetryAfter) return json({ error: "You have reached the daily comment-report limit." }, 429, { "retry-after": String(reportRetryAfter) });
         const body = await bodyJson(request);
         if (!body) return fail("Invalid request body.", 400);
         const reason = typeof body.reason === "string" ? body.reason : "";
