@@ -11,6 +11,7 @@ export default function AccountPage() {
   const [message, setMessage] = useState("");
   const [sessionUser, setSessionUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
+  const [verificationEmail, setVerificationEmail] = useState("");
 
   useEffect(() => {
     fetch("/api/auth/me", { credentials: "same-origin" })
@@ -23,6 +24,19 @@ export default function AccountPage() {
   async function signOut() {
     await fetch("/api/auth/logout", { method: "POST", credentials: "same-origin" });
     setSessionUser(null);
+  }
+
+  async function resendVerification() {
+    setBusy(true);
+    try {
+      const response = await fetch("/api/auth/resend-verification", {
+        method: "POST", headers: { "content-type": "application/json" },
+        credentials: "same-origin", body: JSON.stringify({ email: verificationEmail }),
+      });
+      const result: any = await response.json();
+      setMessage(result.message || result.error || "Please check your inbox.");
+    } catch { setMessage("We could not send the request. Please try again."); }
+    finally { setBusy(false); }
   }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
@@ -46,17 +60,24 @@ export default function AccountPage() {
       });
       const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "We could not complete that request.");
+      if (mode === "register" && result.verificationPending) {
+        setVerificationEmail(String(data.get("email") || ""));
+        setMessage(result.message || "Check your inbox to verify your email address.");
+        return;
+      }
       window.location.assign(["admin", "editor", "author"].includes(result.user.role) ? "/studio" : "/account");
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Connection problem. Please try again.");
+      const errorMessage = error instanceof Error ? error.message : "Connection problem. Please try again.";
+      if (mode === "login" && errorMessage.toLowerCase().includes("verify") && String(data.get("login") || "").includes("@")) setVerificationEmail(String(data.get("login") || ""));
+      setMessage(errorMessage);
     } finally { setBusy(false); }
   }
 
-  if (checkingSession) return <main className="account-shell"><p className="account-back">Loading your account…</p></main>;
+  if (checkingSession) return <main className="account-shell"><p className="account-back">Loading your account...</p></main>;
 
   if (sessionUser) return (
     <main className="account-shell">
-      <a className="account-back" href="/">← The Daily Psalmist</a>
+      <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <div className="account-brand-mark">DP</div>
         <p className="eyebrow">READER ACCOUNT</p>
@@ -70,29 +91,36 @@ export default function AccountPage() {
 
   return (
     <main className="account-shell">
-      <a className="account-back" href="/">← The Daily Psalmist</a>
+      <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <div className="account-brand-mark">DP</div>
         <p className="eyebrow">YOUR READER COMMUNITY</p>
-        <h1>{mode === "login" ? "Welcome back." : "Join the conversation."}</h1>
-        <p className="account-intro">{mode === "login"
-          ? "Sign in to continue reading, save stories and take part in thoughtful conversations."
-          : "Create a reader account to save stories and join conversations. New registrations are reader accounts only."}</p>
-        <div className="account-tabs" role="tablist" aria-label="Account access">
+        <h1>{verificationEmail ? "Check your inbox." : mode === "login" ? "Welcome back." : "Join the conversation."}</h1>
+        <p className="account-intro">{verificationEmail
+          ? `A verification link has been requested for ${verificationEmail}. Open the email to activate your reader account.`
+          : mode === "login"
+            ? "Sign in to continue reading, save stories and take part in thoughtful conversations."
+            : "Create a reader account to save stories and join conversations. New registrations are reader accounts only."}</p>
+        {!verificationEmail && <div className="account-tabs" role="tablist" aria-label="Account access">
           <button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setMessage(""); }}>Sign in</button>
           <button type="button" className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setMessage(""); }}>Create account</button>
-        </div>
-        <form className="account-form" onSubmit={submit}>
+        </div>}
+        {!verificationEmail && <form className="account-form" onSubmit={submit}>
           {mode === "register" ? <>
             <label>Full name<input name="fullName" autoComplete="name" required minLength={2} maxLength={100} /></label>
             <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="e.g. reader_ke" /></label>
-            <label>Email <span>(optional)</span><input name="email" type="email" autoComplete="email" /></label>
+            <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
             <label>Preferred language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
           </> : <label>Username or email<input name="login" autoComplete="username" required /></label>}
           <label>Password<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={12} maxLength={128} />{mode === "register" && <span className="field-hint">Use at least 12 characters.</span>}</label>
           {message && <p className="form-message" role="alert">{message}</p>}
-          <button className="account-submit" type="submit" disabled={busy}>{busy ? "Please wait…" : mode === "login" ? "Sign in" : "Create reader account"}</button>
-        </form>
+          <button className="account-submit" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create reader account"}</button>
+        </form>}
+        {verificationEmail && <>
+          {message && <p className="form-message" role="status">{message}</p>}
+          <button className="account-submit" type="button" onClick={resendVerification} disabled={busy}>{busy ? "Please wait..." : "Resend verification email"}</button>
+          <button className="account-signout" type="button" onClick={() => { setVerificationEmail(""); setMode("login"); setMessage(""); }}>Back to sign in</button>
+        </>}
         <p className="account-footnote">Your password is never stored in your browser. Keep it private and do not reuse a password from another service.</p>
       </section>
     </main>
