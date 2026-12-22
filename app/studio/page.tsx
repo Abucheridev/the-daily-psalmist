@@ -26,15 +26,15 @@ export default function StudioPage() {
         fetch("/api/categories"),
       ]);
       if (!meResponse.ok) { window.location.assign("/account"); return; }
-      const me = await meResponse.json();
+      const me: any = await meResponse.json();
       if (!["admin", "editor", "author"].includes(me.user.role)) { window.location.assign("/account"); return; }
       setUser(me.user);
       if (!articleResponse.ok) throw new Error("Editorial workspace is unavailable for this account.");
-      const articleData = await articleResponse.json(); setArticles(articleData.articles || []);
-      if (categoryResponse.ok) { const categoryData = await categoryResponse.json(); setCategories(categoryData.categories || []); }
+      const articleData: any = await articleResponse.json(); setArticles(articleData.articles || []);
+      if (categoryResponse.ok) { const categoryData: any = await categoryResponse.json(); setCategories(categoryData.categories || []); }
       if (["admin","editor"].includes(me.user.role)) {
         const reportResponse = await fetch("/api/editor/comment-reports", { credentials: "same-origin" });
-        if (reportResponse.ok) { const reportData = await reportResponse.json(); setReports(reportData.reports || []); }
+        if (reportResponse.ok) { const reportData: any = await reportResponse.json(); setReports(reportData.reports || []); }
       }
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to load the workspace."); }
     finally { setBusy(false); }
@@ -55,7 +55,7 @@ export default function StudioPage() {
         method: "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
       });
-      const result = await response.json();
+      const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "Draft could not be saved.");
       form.reset();
       setMessage("Draft saved. It has not been published.");
@@ -71,7 +71,7 @@ export default function StudioPage() {
         method: "PATCH", credentials: "same-origin",
         headers: { "content-type": "application/json" }, body: JSON.stringify({ status }),
       });
-      const result = await response.json();
+      const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "Status could not be updated.");
       setMessage("Article status updated."); await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to update status."); }
@@ -85,7 +85,7 @@ export default function StudioPage() {
           method: "PATCH", credentials: "same-origin",
           headers: { "content-type": "application/json" }, body: JSON.stringify({ status: "hidden" }),
         });
-        const hideData = await hideResponse.json();
+        const hideData: any = await hideResponse.json();
         if (!hideResponse.ok) throw new Error(hideData.error || "Comment could not be hidden.");
       }
       const reportResponse = await fetch("/api/editor/comment-reports/" + report.id, {
@@ -93,7 +93,7 @@ export default function StudioPage() {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ status: action === "hide" ? "actioned" : "dismissed" }),
       });
-      const reportData = await reportResponse.json();
+      const reportData: any = await reportResponse.json();
       if (!reportResponse.ok) throw new Error(reportData.error || "Report could not be updated.");
       setMessage(action === "hide" ? "Comment hidden and report actioned." : "Report dismissed.");
       await load();
