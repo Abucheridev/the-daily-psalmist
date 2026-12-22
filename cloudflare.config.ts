@@ -12,6 +12,8 @@ export default defineConfig({
       runWorkerFirst: ["/*", "!/_next/static/*", "!/*/_next/static/*"],
     },
     env: {
+      APP_URL: bindings.text("https://daily-psalmist-api.abucheriamateshe-c6f.workers.dev"),
+      EMAIL_FROM: bindings.text("The Daily Psalmist <noreply@mail.darasanicbc.co.ke>"),
       DB: bindings.d1({
         id: "62b6f303-64c0-4b4e-a960-12af670bf0f2",
         name: "daily-psalmist-db",

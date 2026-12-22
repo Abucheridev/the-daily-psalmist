@@ -504,6 +504,106 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ ok: true });
       }
 
+      if (request.method === "GET" && url.pathname === "/api/ads") {
+        const placement = url.searchParams.get("placement") || "home_top";
+        if (!["home_top", "home_inline", "story_inline"].includes(placement)) return fail("Invalid ad placement.", 400);
+        const result = await env.DB.prepare("SELECT id, advertiser_name, headline, description, image_url, destination_url, placement FROM ad_campaigns WHERE status = 'approved' AND placement = ? AND julianday(starts_at) <= julianday('now') AND julianday(ends_at) >= julianday('now') ORDER BY created_at DESC LIMIT 3").bind(placement).all();
+        return json({ ads: result.results ?? [] });
+      }
+
+      if (request.method === "POST" && /^\/api\/ads\/[a-f0-9-]{36}\/event$/i.test(url.pathname)) {
+        const match = url.pathname.match(/^\/api\/ads\/([a-f0-9-]{36})\/event$/i)!;
+        const body = await bodyJson(request);
+        const eventType = body?.eventType;
+        if (eventType !== "impression" && eventType !== "click") return fail("Invalid ad event.", 400);
+        const campaign = await env.DB.prepare("SELECT id FROM ad_campaigns WHERE id = ? AND status = 'approved' AND julianday(starts_at) <= julianday('now') AND julianday(ends_at) >= julianday('now') LIMIT 1").bind(match[1]).first<{id:string}>();
+        if (!campaign) return fail("Advertisement is no longer active.", 404);
+        const day = new Date().toISOString().slice(0, 10);
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const agent = request.headers.get("User-Agent") || "unknown";
+        const visitorHash = await sha256("daily-psalmist-ad:" + ip + ":" + agent + ":" + day);
+        const inserted = await env.DB.prepare("INSERT OR IGNORE INTO ad_event_dedup (campaign_id, event_type, visitor_hash, stat_date) VALUES (?, ?, ?, ?)").bind(campaign.id, eventType, visitorHash, day).run();
+        if (inserted.meta.changes) {
+          const column = eventType === "impression" ? "impressions" : "clicks";
+          await env.DB.prepare("INSERT INTO ad_daily_stats (campaign_id, stat_date, " + column + ") VALUES (?, ?, 1) ON CONFLICT(campaign_id, stat_date) DO UPDATE SET " + column + " = " + column + " + 1").bind(campaign.id, day).run();
+        }
+        return json({ ok: true });
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/ads/config") {
+        const result = await env.DB.prepare("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('adsense_client','adsense_home_top','adsense_home_inline','adsense_story_inline')").all<{setting_key:string;setting_value:string}>();
+        const settings: Record<string,string> = {};
+        for (const item of result.results ?? []) settings[item.setting_key] = item.setting_value;
+        return json({ settings });
+      }
+
+      if (url.pathname === "/api/admin/ads" && request.method === "GET") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Administrator access required.", 403);
+        const result = await env.DB.prepare("SELECT c.*, COALESCE(SUM(s.impressions), 0) AS impressions, COALESCE(SUM(s.clicks), 0) AS clicks FROM ad_campaigns c LEFT JOIN ad_daily_stats s ON s.campaign_id = c.id GROUP BY c.id ORDER BY c.created_at DESC LIMIT 100").all();
+        const settingsResult = await env.DB.prepare("SELECT setting_key, setting_value FROM site_settings WHERE setting_key IN ('adsense_client','adsense_home_top','adsense_home_inline','adsense_story_inline')").all<{setting_key:string;setting_value:string}>();
+        const settings: Record<string,string> = {};
+        for (const item of settingsResult.results ?? []) settings[item.setting_key] = item.setting_value;
+        return json({ campaigns: result.results ?? [], settings });
+      }
+
+      if (url.pathname === "/api/admin/ads" && request.method === "POST") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Administrator access required.", 403);
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const advertiser = typeof body.advertiserName === "string" ? body.advertiserName.trim() : "";
+        const email = typeof body.contactEmail === "string" ? body.contactEmail.trim().toLowerCase() : "";
+        const headline = typeof body.headline === "string" ? body.headline.trim() : "";
+        const description = typeof body.description === "string" ? body.description.trim().slice(0, 240) : "";
+        const imageUrl = typeof body.imageUrl === "string" ? body.imageUrl.trim() : "";
+        const destinationUrl = typeof body.destinationUrl === "string" ? body.destinationUrl.trim() : "";
+        const placement = body.placement;
+        const startsAt = typeof body.startsAt === "string" ? body.startsAt : "";
+        const endsAt = typeof body.endsAt === "string" ? body.endsAt : "";
+        const validUrl = (value: string) => { try { const parsed = new URL(value); return parsed.protocol === "https:" || parsed.protocol === "http:"; } catch { return false; } };
+        if (advertiser.length < 2 || advertiser.length > 120 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter the advertiser's name and a valid contact email.", 400);
+        if (headline.length < 3 || headline.length > 120 || !validUrl(imageUrl) || !validUrl(destinationUrl)) return fail("Enter a headline and valid image and destination URLs.", 400);
+        if (!["home_top", "home_inline", "story_inline"].includes(String(placement))) return fail("Select a valid ad placement.", 400);
+        if (!Number.isFinite(Date.parse(startsAt)) || !Number.isFinite(Date.parse(endsAt)) || Date.parse(endsAt) <= Date.parse(startsAt)) return fail("Choose a valid campaign date range.", 400);
+        const id = crypto.randomUUID();
+        await env.DB.prepare("INSERT INTO ad_campaigns (id, advertiser_name, contact_email, headline, description, image_url, destination_url, placement, starts_at, ends_at, status, created_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'draft', ?)").bind(id, advertiser, email, headline, description, imageUrl, destinationUrl, placement, new Date(startsAt).toISOString(), new Date(endsAt).toISOString(), user.id).run();
+        await audit(env, user.id, "ad_campaign_created", "ad_campaign", id);
+        return json({ id, status: "draft" }, 201);
+      }
+
+      const adAdminMatch = url.pathname.match(/^\/api\/admin\/ads\/([a-f0-9-]{36})$/i);
+      if (adAdminMatch && request.method === "PATCH") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Administrator access required.", 403);
+        const body = await bodyJson(request);
+        if (!body || !["draft", "approved", "paused", "rejected"].includes(String(body.status))) return fail("Select a valid campaign status.", 400);
+        const result = await env.DB.prepare("UPDATE ad_campaigns SET status = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?").bind(body.status, adAdminMatch[1]).run();
+        if (!result.meta.changes) return fail("Campaign not found.", 404);
+        await audit(env, user.id, "ad_campaign_status_changed", "ad_campaign", adAdminMatch[1]);
+        return json({ ok: true });
+      }
+
+      if (request.method === "PATCH" && url.pathname === "/api/admin/ads/config") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Administrator access required.", 403);
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const client = typeof body.client === "string" ? body.client.trim() : "";
+        const homeTop = typeof body.homeTop === "string" ? body.homeTop.trim() : "";
+        const homeInline = typeof body.homeInline === "string" ? body.homeInline.trim() : "";
+        const storyInline = typeof body.storyInline === "string" ? body.storyInline.trim() : "";
+        if (client && !/^ca-pub-\d{16}$/.test(client)) return fail("Publisher ID must look like ca-pub- followed by 16 digits.", 400);
+        for (const slot of [homeTop, homeInline, storyInline]) if (slot && !/^\d{6,20}$/.test(slot)) return fail("Ad slot IDs must contain 6 to 20 digits.", 400);
+        for (const [key, value] of [["adsense_client",client],["adsense_home_top",homeTop],["adsense_home_inline",homeInline],["adsense_story_inline",storyInline]] as const) {
+          await env.DB.prepare("INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES (?, ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP").bind(key, value).run();
+        }
+        await audit(env, user.id, "adsense_settings_updated", "site_settings", null);
+        return json({ ok: true });
+      }
+
       if (url.pathname.startsWith("/api/")) return fail("Not found.", 404);
       return fail("Not found.", 404);
     } catch (error) {

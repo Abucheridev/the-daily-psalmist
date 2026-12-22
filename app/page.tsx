@@ -1,4 +1,5 @@
 import LatestStories from "./components/latest-stories";
+import AdSlot from "./components/ad-slot";
 
 const sections = [
   { name: "Kenya", detail: "News and developments across the country" },
@@ -42,7 +43,9 @@ export default function HomePage() {
         </div>
       </section>
 
+      <AdSlot placement="home_top" />
       <LatestStories />
+      <AdSlot placement="home_inline" />
 
       <section className="coverage" id="sections">
         <div className="section-heading">
