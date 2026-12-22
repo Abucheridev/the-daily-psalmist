@@ -14,7 +14,7 @@ export default function AccountPage() {
 
   useEffect(() => {
     fetch("/api/auth/me", { credentials: "same-origin" })
-      .then(async response => response.ok ? (await response.json()).user : null)
+      .then(async response => response.ok ? ((await response.json()) as { user: User }).user : null)
       .then(current => setSessionUser(current))
       .catch(() => setSessionUser(null))
       .finally(() => setCheckingSession(false));
@@ -44,7 +44,7 @@ export default function AccountPage() {
         method: "POST", headers: { "content-type": "application/json" },
         credentials: "same-origin", body: JSON.stringify(payload),
       });
-      const result = await response.json();
+      const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "We could not complete that request.");
       window.location.assign(["admin", "editor", "author"].includes(result.user.role) ? "/studio" : "/account");
     } catch (error) {
