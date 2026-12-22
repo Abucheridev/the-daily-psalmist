@@ -26,11 +26,11 @@ export default function CommentSection({ slug }: { slug: string }) {
       fetch("/api/auth/me", { credentials: "same-origin" }),
     ]).then(async ([commentsResponse, meResponse]) => {
       if (commentsResponse.ok) {
-        const data = await commentsResponse.json();
+        const data: any = await commentsResponse.json();
         setComments(data.comments || []);
       }
       if (meResponse.ok) {
-        const data = await meResponse.json();
+        const data: any = await meResponse.json();
         setReader(data.user || null);
       }
     }).catch(() => setMessage("Comments are temporarily unavailable."));
@@ -51,7 +51,7 @@ export default function CommentSection({ slug }: { slug: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ body: content }),
       });
-      const data = await response.json();
+      const data: any = await response.json();
       if (!response.ok) throw new Error(data.error || "Your comment could not be posted.");
       setComments(current => [...current, data.comment]);
       setBody("");
@@ -69,7 +69,7 @@ export default function CommentSection({ slug }: { slug: string }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ reason: "other", details: "Reported by a reader for editorial review." }),
       });
-      const data = await response.json();
+      const data: any = await response.json();
       if (!response.ok) throw new Error(data.error || "This comment could not be reported.");
       setReported(current => [...current, commentId]);
       setMessage("Thank you. The comment has been reported for review.");
