@@ -7,7 +7,7 @@ export interface Env { DB: D1Database; RESEND_API_KEY?: string; EMAIL_FROM?: str
 
 const COOKIE = "__Host-dp_session";
 const SESSION_DAYS = 7;
-const PBKDF2_ITERATIONS = 310000;
+const PBKDF2_ITERATIONS = 100000;
 const json = (data: unknown, status = 200, headers: HeadersInit = {}) =>
   new Response(JSON.stringify(data), { status, headers: {
     "content-type": "application/json; charset=utf-8",
