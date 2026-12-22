@@ -614,6 +614,6 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         stage: diagnosticStage,
         errorName,
       });
-      return fail("Service temporarily unavailable.", 503);
+      return json({ error: "Service temporarily unavailable.", diagnostic: diagnosticStage + ":" + errorName }, 503);
     }
 }
