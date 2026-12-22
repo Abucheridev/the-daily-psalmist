@@ -141,6 +141,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       const origin = request.headers.get("Origin");
       if (!origin || origin !== url.origin) return fail("Cross-origin request blocked.", 403);
     }
+    let diagnosticStage = "request";
     try {
       if (request.method === "GET" && url.pathname === "/api/health")
         return json({ ok: true, service: "daily-psalmist-api" });
@@ -333,9 +334,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/register") {
+        diagnosticStage = "registration.rate_limit";
         const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
         const retryAfter = await consumeRateLimit(env, "register:ip:" + ip, 5, 3600);
         if (retryAfter) return json({ error: "Too many registration attempts. Try again later." }, 429, { "retry-after": String(retryAfter) });
+        diagnosticStage = "registration.parse_body";
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
         const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
@@ -346,13 +349,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail("Username must be 3 to 24 characters using letters, numbers or underscores.", 400);
         if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("A valid email address is required.", 400);
         if (password.length < 12 || password.length > 128) return fail("Password must be at least 12 characters.", 400);
+        diagnosticStage = "registration.password_hash";
         const passwordHash = await hashPassword(password), id = crypto.randomUUID();
         try {
+          diagnosticStage = "registration.insert_user";
           await env.DB.prepare("INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status) VALUES (?, ?, ?, ?, ?, 'reader', ?, 'pending')").bind(id, fullName, username, email, passwordHash, language).run();
         } catch { return fail("That username or email may already be registered.", 409); }
         try {
+          diagnosticStage = "registration.create_verification_token";
           const token = await createVerificationToken(env, id);
+          diagnosticStage = "registration.send_verification_email";
           const emailSent = await sendVerificationEmail(env, request, email, fullName, token);
+          diagnosticStage = "registration.audit";
           await audit(env, id, "reader_registered_pending_verification", "user", id);
           return json({ verificationPending: true, emailSent, email, message: emailSent ? "Account created. Check your inbox for a verification link." : "Your account is saved but the verification email could not be sent yet. Please try resending later." }, 201);
         } catch {
@@ -498,7 +506,14 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
       if (url.pathname.startsWith("/api/")) return fail("Not found.", 404);
       return fail("Not found.", 404);
-    } catch {
+    } catch (error) {
+      const errorName = error instanceof Error ? error.name : "UnknownError";
+      console.error("[daily-psalmist] API request failed", {
+        path: url.pathname,
+        method: request.method,
+        stage: diagnosticStage,
+        errorName,
+      });
       return fail("Service temporarily unavailable.", 503);
     }
 }
