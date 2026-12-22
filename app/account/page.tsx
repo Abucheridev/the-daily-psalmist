@@ -13,6 +13,7 @@ export default function AccountPage() {
   const [checkingSession, setCheckingSession] = useState(true);
   const [verificationEmail, setVerificationEmail] = useState("");
   const [resendMode, setResendMode] = useState(false);
+  const [resendEmail, setResendEmail] = useState("");
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -129,7 +130,13 @@ export default function AccountPage() {
           <button className="account-submit" type="button" onClick={resendVerification} disabled={busy}>{busy ? "Please wait..." : "Resend verification email"}</button>
           <button className="account-signout" type="button" onClick={() => { setVerificationEmail(""); setResendMode(false); window.sessionStorage.removeItem("dailyPsalmistVerificationEmail"); setMode("login"); setMessage(""); }}>Back to sign in</button>
         </>}
-        {!verificationEmail && !resendMode && mode === "login" && <button className="account-signout" type="button" onClick={() => { setResendMode(true); setMessage(""); }}>Need to verify your email? Resend verification</button>}
+        {!verificationEmail && resendMode && <form className="account-form" onSubmit={(event) => { event.preventDefault(); setVerificationEmail(resendEmail.trim()); setMessage(""); }}>
+          <label>Email address<input type="email" name="resendEmail" autoComplete="email" required maxLength={254} value={resendEmail} onChange={(event) => setResendEmail(event.target.value)} /></label>
+          {message && <p className="form-message" role="alert">{message}</p>}
+          <button className="account-submit" type="submit">Continue</button>
+          <button className="account-signout" type="button" onClick={() => { setResendMode(false); setResendEmail(""); setMessage(""); }}>Back to sign in</button>
+        </form>}
+        {!verificationEmail && !resendMode && mode === "login" && <button className="account-signout" type="button" onClick={() => { setResendMode(true); setResendEmail(""); setMessage(""); }}>Need to verify your email? Resend verification</button>}
         <p className="account-footnote">Your password is never stored in your browser. Keep it private and do not reuse a password from another service.</p>
       </section>
     </main>
