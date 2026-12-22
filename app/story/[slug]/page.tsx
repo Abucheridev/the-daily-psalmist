@@ -1,5 +1,5 @@
-import CommentSection from "../../components/comment-section";
 "use client";
+import CommentSection from "../../components/comment-section";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -20,7 +20,7 @@ export default function StoryPage() {
   useEffect(() => {
     fetch(`/api/articles/${encodeURIComponent(params.slug)}`)
       .then(async response => {
-        const data = await response.json();
+        const data: any = await response.json();
         if (!response.ok) throw new Error(data.error || "This story could not be found.");
         setStory(data.article);
       })
