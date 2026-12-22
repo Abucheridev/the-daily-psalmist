@@ -90,7 +90,7 @@ function slugify(value: string) {
 async function bodyJson(request: Request): Promise<Record<string, unknown> | null> {
   const length = Number(request.headers.get("content-length") ?? 0);
   if (length > 20000) return null;
-  try { const value = await request.json(); return value && typeof value === "object" && !Array.isArray(value) ? value : null; }
+  try { const value = await request.json(); return value && typeof value === "object" && !Array.isArray(value) ? value as Record<string, unknown> : null; }
   catch { return null; }
 }
 function canManageArticles(user: User) { return ["admin", "editor", "author"].includes(user.role); }
@@ -138,7 +138,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
 
 
 
-      const commentsMatch = url.pathname.match(/^\\/api\\/articles\\/([a-z0-9-]{1,120})\\/comments$/i);
+      const commentsMatch = url.pathname.match(/^\/api\/articles\/([a-z0-9-]{1,120})\/comments$/i);
       if (commentsMatch && request.method === "GET") {
         const article = await env.DB.prepare(`
           SELECT id FROM articles
@@ -194,7 +194,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ comment }, 201);
       }
 
-      const reportMatch = url.pathname.match(/^\\/api\\/comments\\/([a-f0-9-]{36})\\/report$/i);
+      const reportMatch = url.pathname.match(/^\/api\/comments\/([a-f0-9-]{36})\/report$/i);
       if (reportMatch && request.method === "POST") {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in to report a comment.", 401);
@@ -236,7 +236,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ reports: result.results ?? [] });
       }
 
-      const moderationMatch = url.pathname.match(/^\\/api\\/editor\\/comments\\/([a-f0-9-]{36})$/i);
+      const moderationMatch = url.pathname.match(/^\/api\/editor\/comments\/([a-f0-9-]{36})$/i);
       if (moderationMatch && request.method === "PATCH") {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in required.", 401);
@@ -252,7 +252,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ ok: true });
       }
 
-      const reportStatusMatch = url.pathname.match(/^\\/api\\/editor\\/comment-reports\\/([a-f0-9-]{36})$/i);
+      const reportStatusMatch = url.pathname.match(/^\/api\/editor\/comment-reports\/([a-f0-9-]{36})$/i);
       if (reportStatusMatch && request.method === "PATCH") {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in required.", 401);
@@ -268,7 +268,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ ok: true });
       }
 
-      const storyMatch = url.pathname.match(/^\\/api\\/articles\\/([a-z0-9-]{1,120})$/i);
+      const storyMatch = url.pathname.match(/^\/api\/articles\/([a-z0-9-]{1,120})$/i);
       if (request.method === "GET" && storyMatch) {
         const slug = storyMatch[1];
         const existing = await env.DB.prepare(`
