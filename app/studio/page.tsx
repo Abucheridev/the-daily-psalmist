@@ -112,7 +112,7 @@ export default function StudioPage() {
     <main className="studio-shell">
       <header className="studio-header">
         <a className="brand" href="/"><span className="brand-mark">DP</span><span><strong>The Daily Psalmist</strong><small>EDITORIAL STUDIO</small></span></a>
-        <div className="studio-user"><span>{user?.fullName} · {user?.role}</span><button type="button" onClick={logout}>Sign out</button></div>
+        <div className="studio-user"><span>{user?.fullName} · {user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
       <div className="studio-content">
         <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Editorial studio</h1><p>Prepare stories, manage drafts and move work through editorial review.</p></div><span className="role-pill">{user?.role}</span></div>
