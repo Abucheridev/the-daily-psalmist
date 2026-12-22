@@ -12,6 +12,7 @@ export default function AccountPage() {
   const [sessionUser, setSessionUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [verificationEmail, setVerificationEmail] = useState("");
+  const [resendMode, setResendMode] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
@@ -62,14 +63,20 @@ export default function AccountPage() {
       const result: any = await response.json();
       if (!response.ok) throw new Error([result.error || "We could not complete that request.", result.diagnostic ? "Diagnostic: " + result.diagnostic : ""].filter(Boolean).join(" "));
       if (mode === "register" && result.verificationPending) {
-        setVerificationEmail(String(data.get("email") || ""));
+        const registeredEmail = String(data.get("email") || "");
+        setVerificationEmail(registeredEmail);
+        window.sessionStorage.setItem("dailyPsalmistVerificationEmail", registeredEmail);
         setMessage([result.message || "Check your inbox to verify your email address.", result.emailDiagnostic ? "Email diagnostic: " + result.emailDiagnostic : ""].filter(Boolean).join(" "));
         return;
       }
       window.location.assign(["admin", "editor", "author"].includes(result.user.role) ? "/studio" : "/account");
     } catch (error) {
       const errorMessage = error instanceof Error ? error.message : "Connection problem. Please try again.";
-      if (mode === "login" && errorMessage.toLowerCase().includes("verify") && String(data.get("login") || "").includes("@")) setVerificationEmail(String(data.get("login") || ""));
+      if (mode === "login" && errorMessage.toLowerCase().includes("verify") && String(data.get("login") || "").includes("@")) {
+        const loginEmail = String(data.get("login") || "");
+        setVerificationEmail(loginEmail);
+        window.sessionStorage.setItem("dailyPsalmistVerificationEmail", loginEmail);
+      }
       setMessage(errorMessage);
     } finally { setBusy(false); }
   }
@@ -102,11 +109,11 @@ export default function AccountPage() {
           : mode === "login"
             ? "Sign in to continue reading, save stories and take part in thoughtful conversations."
             : "Create a reader account to save stories and join conversations. New registrations are reader accounts only."}</p>
-        {!verificationEmail && <div className="account-tabs" role="tablist" aria-label="Account access">
+        {!verificationEmail && !resendMode && <div className="account-tabs" role="tablist" aria-label="Account access">
           <button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setMessage(""); }}>Sign in</button>
           <button type="button" className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setMessage(""); }}>Create account</button>
         </div>}
-        {!verificationEmail && <form className="account-form" onSubmit={submit}>
+        {!verificationEmail && !resendMode && <form className="account-form" onSubmit={submit}>
           {mode === "register" ? <>
             <label>Full name<input name="fullName" autoComplete="name" required minLength={2} maxLength={100} /></label>
             <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="e.g. reader_ke" /></label>
@@ -120,8 +127,9 @@ export default function AccountPage() {
         {verificationEmail && <>
           {message && <p className="form-message" role="status">{message}</p>}
           <button className="account-submit" type="button" onClick={resendVerification} disabled={busy}>{busy ? "Please wait..." : "Resend verification email"}</button>
-          <button className="account-signout" type="button" onClick={() => { setVerificationEmail(""); setMode("login"); setMessage(""); }}>Back to sign in</button>
+          <button className="account-signout" type="button" onClick={() => { setVerificationEmail(""); setResendMode(false); window.sessionStorage.removeItem("dailyPsalmistVerificationEmail"); setMode("login"); setMessage(""); }}>Back to sign in</button>
         </>}
+        {!verificationEmail && !resendMode && mode === "login" && <button className="account-signout" type="button" onClick={() => { setResendMode(true); setMessage(""); }}>Need to verify your email? Resend verification</button>}
         <p className="account-footnote">Your password is never stored in your browser. Keep it private and do not reuse a password from another service.</p>
       </section>
     </main>
