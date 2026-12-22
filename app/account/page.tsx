@@ -12,6 +12,7 @@ export default function AccountPage() {
   const [sessionUser, setSessionUser] = useState<User | null>(null);
   const [checkingSession, setCheckingSession] = useState(true);
   const [verificationEmail, setVerificationEmail] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     fetch("/api/auth/me", { credentials: "same-origin" })
@@ -112,7 +113,7 @@ export default function AccountPage() {
             <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
             <label>Preferred language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
           </> : <label>Username or email<input name="login" autoComplete="username" required /></label>}
-          <label>Password<input name="password" type="password" autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={12} maxLength={128} />{mode === "register" && <span className="field-hint">Use at least 12 characters.</span>}</label>
+          <label>Password<div className="password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={12} maxLength={128} /><button className="password-toggle" type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button></div>{mode === "register" && <span className="field-hint">Use at least 12 characters.</span>}</label>
           {message && <p className="form-message" role="alert">{message}</p>}
           <button className="account-submit" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create reader account"}</button>
         </form>}

@@ -101,6 +101,10 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
 .account-form label > span,.studio-form label > span { color:var(--muted);font-weight:400; }
 .account-form input,.account-form select,.studio-form input,.studio-form select,.studio-form textarea { width:100%;min-width:0;padding:12px 13px;border:1px solid #d7dfd7;border-radius:2px;background:#fff;color:var(--ink);font:inherit;font-size:14px;outline:none; }
 .account-form input:focus,.account-form select:focus,.studio-form input:focus,.studio-form select:focus,.studio-form textarea:focus { border-color:var(--green);box-shadow:0 0 0 3px rgba(31,91,67,.09); }
+.password-field { position:relative;display:flex;align-items:center; }
+.password-field input { padding-right:72px; }
+.password-toggle { position:absolute;right:8px;top:50%;transform:translateY(-50%);padding:6px 8px;border:0;background:transparent;color:var(--green);font:inherit;font-size:12px;font-weight:700;cursor:pointer; }
+.password-toggle:focus-visible { outline:2px solid var(--green);outline-offset:2px; }
 .field-hint { color:var(--muted);font-size:11px; }
 .account-submit { width:100%;padding:14px 18px;border:0;border-radius:2px;background:var(--green);color:#fff;font:inherit;font-size:13px;font-weight:650;cursor:pointer; }
 .account-submit:hover { background:var(--green-dark); }
