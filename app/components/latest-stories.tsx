@@ -17,7 +17,7 @@ export default function LatestStories() {
     fetch("/api/articles?limit=6")
       .then(async response => {
         if (!response.ok) throw new Error("Stories are temporarily unavailable.");
-        const data = await response.json();
+        const data: any = await response.json();
         setStories(data.articles || []);
       })
       .catch(reason => setError(reason instanceof Error ? reason.message : "Unable to load stories."))
