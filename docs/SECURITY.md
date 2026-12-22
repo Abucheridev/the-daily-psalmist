@@ -17,4 +17,4 @@
 15. Add per-IP/per-account rate limiting and abuse monitoring to registration, login, comments and reports before public release.
 16. Add appropriate security headers and verify them in production.
 
-Before production, add dependency scanning, secret scanning, abuse monitoring, backup/restore tests, email verification/recovery, session cleanup, rate limiting and an incident-response procedure.
+Before production, add dependency scanning, secret scanning, abuse monitoring, backup/restore tests, password recovery, session cleanup and an incident-response procedure. Reader email verification is implemented with one-time, hashed, expiring tokens; configure the email provider secret and verified sender domain before enabling public registration.

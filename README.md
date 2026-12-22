@@ -19,7 +19,7 @@ The rebuild uses Cloudflare infrastructure. The Cloudflare D1 database `daily-ps
 - R2 media storage deferred until free-account activation and pricing are verified
 
 ## Development
-Run `npm install`, `npm run check:compat`, `npm run dev` and `npm run build` for local development and validation. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECURITY.md](docs/SECURITY.md) before continuing. GitHub Actions runs compatibility, build and TypeScript checks; it does not deploy.
+Run `npm install`, `npm run check:compat`, `npm run dev` and `npm run build` for local development and validation. Read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) and [docs/SECURITY.md](docs/SECURITY.md) and [docs/EMAIL_VERIFICATION.md](docs/EMAIL_VERIFICATION.md) before continuing. GitHub Actions runs compatibility, build and TypeScript checks; it does not deploy.
 
 ## Cost and safety guardrails
 - Use free-tier services wherever practical.

@@ -3,7 +3,7 @@ type User = {
   id: string; full_name: string; username: string; email: string | null;
   role: Role; preferred_language: string; status: string;
 };
-export interface Env { DB: D1Database; }
+export interface Env { DB: D1Database; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; }
 
 const COOKIE = "__Host-dp_session";
 const SESSION_DAYS = 7;
@@ -77,6 +77,42 @@ async function issueSession(env: Env, userId: string) {
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
   await env.DB.prepare("INSERT INTO sessions (id, user_id, token_hash, expires_at) VALUES (?, ?, ?, ?)")
     .bind(crypto.randomUUID(), userId, tokenHash, expires).run();
+  return token;
+}
+
+async function consumeRateLimit(env: Env, bucket: string, limit: number, windowSeconds: number) {
+  const now = Math.floor(Date.now() / 1000);
+  const bucketHash = await sha256("daily-psalmist-rate-limit:" + bucket);
+  const row = await env.DB.prepare(`
+    INSERT INTO auth_rate_limits (bucket_hash, attempts, reset_at, updated_at)
+    VALUES (?, 1, ?, ?)
+    ON CONFLICT(bucket_hash) DO UPDATE SET
+      attempts = CASE WHEN auth_rate_limits.reset_at <= ? THEN 1 ELSE auth_rate_limits.attempts + 1 END,
+      reset_at = CASE WHEN auth_rate_limits.reset_at <= ? THEN excluded.reset_at ELSE auth_rate_limits.reset_at END,
+      updated_at = excluded.updated_at
+    RETURNING attempts, reset_at
+  `).bind(bucketHash, now + windowSeconds, now, now, now).first<{ attempts: number; reset_at: number }>();
+  if (!row) return windowSeconds;
+  if (row.attempts === 1) {
+    await env.DB.prepare("DELETE FROM auth_rate_limits WHERE reset_at < ?")
+      .bind(now - 86400).run();
+  }
+  return row.attempts > limit ? Math.max(1, row.reset_at - now) : 0;
+}
+async function sendVerificationEmail(env: Env, request: Request, email: string, fullName: string, token: string) {
+  if (!env.RESEND_API_KEY || !env.EMAIL_FROM) return false;
+  const origin = (env.APP_URL || new URL(request.url).origin).replace(/\/+$/, "");
+  const link = origin + '/verify-email?token=' + encodeURIComponent(token);
+  const safeName = fullName.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] || c));
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;line-height:1.6"><h1>Verify your email</h1><p>Hello ' + safeName + ',</p><p>Thanks for joining The Daily Psalmist. Confirm your email address to activate your reader account.</p><p><a href="' + link + '">Verify email address</a></p><p>This link expires in 24 hours and can only be used once. If you did not create this account, ignore this message.</p><p>The Daily Psalmist - Stories Beyond Headlines</p></div>';
+  const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: 'Verify your email - The Daily Psalmist', html, text: 'Hello ' + fullName + ', verify your email to activate your account: ' + link + '. This link expires in 24 hours.' }) });
+  return response.ok;
+}
+async function createVerificationToken(env: Env, userId: string) {
+  await env.DB.prepare('DELETE FROM email_verification_tokens WHERE user_id = ?').bind(userId).run();
+  const token = randomToken(), tokenHash = await sha256(token);
+  const expires = new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString();
+  await env.DB.prepare('INSERT INTO email_verification_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)').bind(tokenHash, userId, expires).run();
   return token;
 }
 function safeUser(user: User) {
@@ -162,6 +198,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!user) return fail("Sign in to join the conversation.", 401);
         if (user.role !== "reader" && user.role !== "author" && user.role !== "editor" && user.role !== "admin")
           return fail("Your account cannot comment.", 403);
+        const commentRetryAfter = await consumeRateLimit(env, "comment:user:" + user.id, 3, 60);
+        if (commentRetryAfter) return json({ error: "You are commenting too quickly. Please wait before trying again." }, 429, { "retry-after": String(commentRetryAfter) });
         const article = await env.DB.prepare(`
           SELECT id FROM articles
           WHERE slug = ? AND status = 'published' AND published_at IS NOT NULL
@@ -198,6 +236,8 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       if (reportMatch && request.method === "POST") {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in to report a comment.", 401);
+        const reportRetryAfter = await consumeRateLimit(env, "report:user:" + user.id, 10, 86400);
+        if (reportRetryAfter) return json({ error: "You have reached the daily comment-report limit." }, 429, { "retry-after": String(reportRetryAfter) });
         const body = await bodyJson(request);
         if (!body) return fail("Invalid request body.", 400);
         const reason = typeof body.reason === "string" ? body.reason : "";
@@ -293,6 +333,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/register") {
+        const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const retryAfter = await consumeRateLimit(env, "register:ip:" + ip, 5, 3600);
+        if (retryAfter) return json({ error: "Too many registration attempts. Try again later." }, 429, { "retry-after": String(retryAfter) });
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const fullName = typeof body.fullName === "string" ? body.fullName.trim() : "";
         const username = typeof body.username === "string" ? body.username.trim().toLowerCase() : "";
@@ -300,39 +343,74 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const password = typeof body.password === "string" ? body.password : "";
         const language = body.preferredLanguage === "sw" ? "sw" : "en";
         if (fullName.length < 2 || fullName.length > 100) return fail("Enter your full name.", 400);
-        if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail("Username must be 3–24 characters using letters, numbers or underscores.", 400);
-        if (email && (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email))) return fail("Enter a valid email address.", 400);
+        if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail("Username must be 3 to 24 characters using letters, numbers or underscores.", 400);
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("A valid email address is required.", 400);
         if (password.length < 12 || password.length > 128) return fail("Password must be at least 12 characters.", 400);
         const passwordHash = await hashPassword(password), id = crypto.randomUUID();
         try {
-          await env.DB.prepare(`
-            INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status)
-            VALUES (?, ?, ?, ?, ?, 'reader', ?, 'active')
-          `).bind(id, fullName, username, email || null, passwordHash, language).run();
+          await env.DB.prepare("INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status) VALUES (?, ?, ?, ?, ?, 'reader', ?, 'pending')").bind(id, fullName, username, email, passwordHash, language).run();
         } catch { return fail("That username or email may already be registered.", 409); }
-        const token = await issueSession(env, id);
-        await audit(env, id, "reader_registered", "user", id);
-        const user = await env.DB.prepare(
-          "SELECT id, full_name, username, email, role, preferred_language, status FROM users WHERE id = ?"
-        ).bind(id).first<User>();
-        return json({ user: safeUser(user!) }, 201, { "set-cookie": cookie(token, SESSION_DAYS * 86400) });
+        try {
+          const token = await createVerificationToken(env, id);
+          const emailSent = await sendVerificationEmail(env, request, email, fullName, token);
+          await audit(env, id, "reader_registered_pending_verification", "user", id);
+          return json({ verificationPending: true, emailSent, email, message: emailSent ? "Account created. Check your inbox for a verification link." : "Your account is saved but the verification email could not be sent yet. Please try resending later." }, 201);
+        } catch {
+          return json({ verificationPending: true, emailSent: false, email, message: "Your account is saved, but we could not send the verification email. Please try again shortly." }, 201);
+        }
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/login") {
+        const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const ipRetryAfter = await consumeRateLimit(env, "login:ip:" + ip, 15, 900);
+        if (ipRetryAfter) return json({ error: "Too many sign-in attempts. Try again later." }, 429, { "retry-after": String(ipRetryAfter) });
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const login = typeof body.login === "string" ? body.login.trim().toLowerCase() : "";
         const password = typeof body.password === "string" ? body.password : "";
         if (!login || !password || password.length > 128) return fail("Invalid username/email or password.", 401);
+        const accountRetryAfter = await consumeRateLimit(env, "login:account:" + login, 8, 900);
+        if (accountRetryAfter) return json({ error: "Too many sign-in attempts for this account. Try again later." }, 429, { "retry-after": String(accountRetryAfter) });
         const row = await env.DB.prepare(
           "SELECT id, password_hash, status FROM users WHERE username = ? OR email = ? LIMIT 1"
         ).bind(login, login).first<{id:string;password_hash:string;status:string}>();
-        if (!row || row.status !== "active" || !(await verifyPassword(password, row.password_hash)))
-          return fail("Invalid username/email or password.", 401);
+        if (!row || !(await verifyPassword(password, row.password_hash))) return fail("Invalid username/email or password.", 401);
+        if (row.status === "pending") return fail("Please verify your email before signing in. Use the resend option if you need a new link.", 403);
+        if (row.status !== "active") return fail("This account is unavailable.", 403);
         const token = await issueSession(env, row.id);
         const user = await env.DB.prepare(
           "SELECT id, full_name, username, email, role, preferred_language, status FROM users WHERE id = ?"
         ).bind(row.id).first<User>();
         return json({ user: safeUser(user!) }, 200, { "set-cookie": cookie(token, SESSION_DAYS * 86400) });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/auth/verify-email") {
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const token = typeof body.token === "string" ? body.token : "";
+        if (token.length < 32 || token.length > 128) return fail("This verification link is invalid or expired.", 400);
+        const tokenHash = await sha256(token);
+        const row = await env.DB.prepare("SELECT t.user_id FROM email_verification_tokens t JOIN users u ON u.id = t.user_id WHERE t.token_hash = ? AND t.used_at IS NULL AND julianday(t.expires_at) > julianday('now') AND u.status = 'pending' LIMIT 1").bind(tokenHash).first<{user_id:string}>();
+        if (!row) return fail("This verification link is invalid, expired or already used. Request a new one.", 400);
+        const consumed = await env.DB.prepare("UPDATE email_verification_tokens SET used_at = CURRENT_TIMESTAMP WHERE token_hash = ? AND used_at IS NULL AND julianday(expires_at) > julianday('now')").bind(tokenHash).run();
+        if (!consumed.meta.changes) return fail("This verification link has already been used. Request a new one.", 400);
+        const activated = await env.DB.prepare("UPDATE users SET status = 'active', email_verified_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ? AND status = 'pending'").bind(row.user_id).run();
+        if (!activated.meta.changes) return fail("This account could not be activated. Request a new verification link.", 400);
+        await env.DB.prepare("DELETE FROM email_verification_tokens WHERE user_id = ? AND token_hash <> ?").bind(row.user_id, tokenHash).run();
+        await audit(env, row.user_id, "email_verified", "user", row.user_id);
+        return json({ ok: true, message: "Your email is verified. You can now sign in." });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/auth/resend-verification") {
+        const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+        const ipWait = await consumeRateLimit(env, "verify-resend:ip:" + ip, 10, 3600);
+        if (ipWait) return json({ error: "Too many requests. Please try again later." }, 429, { "retry-after": String(ipWait) });
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+        if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("Enter a valid email address.", 400);
+        const emailWait = await consumeRateLimit(env, "verify-resend:email:" + email, 3, 3600);
+        if (emailWait) return json({ error: "Please wait before requesting another verification email." }, 429, { "retry-after": String(emailWait) });
+        const user = await env.DB.prepare("SELECT id, full_name FROM users WHERE email = ? AND status = 'pending' LIMIT 1").bind(email).first<{id:string;full_name:string}>();
+        if (user) { const token = await createVerificationToken(env, user.id); await sendVerificationEmail(env, request, email, user.full_name, token); }
+        return json({ ok: true, message: "If this address has an unverified account, a new verification email will be sent." });
       }
 
       if (request.method === "POST" && url.pathname === "/api/auth/logout") {
@@ -367,7 +445,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const language = body.language === "sw" ? "sw" : "en";
         const categoryId = typeof body.categoryId === "string" ? body.categoryId : null;
         if (title.length < 5 || title.length > 180 || content.length < 30 || content.length > 100000)
-          return fail("A title (5–180 characters) and article body (30–100,000 characters) are required.", 400);
+          return fail("A title (5 to 180 characters) and article body (30 to 100,000 characters) are required.", 400);
         if (categoryId) {
           const exists = await env.DB.prepare("SELECT id FROM categories WHERE id = ?").bind(categoryId).first();
           if (!exists) return fail("Category not found.", 400);
