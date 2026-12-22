@@ -60,7 +60,7 @@ export default function AccountPage() {
         credentials: "same-origin", body: JSON.stringify(payload),
       });
       const result: any = await response.json();
-      if (!response.ok) throw new Error(result.error || "We could not complete that request.");
+      if (!response.ok) throw new Error([result.error || "We could not complete that request.", result.diagnostic ? "Diagnostic: " + result.diagnostic : ""].filter(Boolean).join(" "));
       if (mode === "register" && result.verificationPending) {
         setVerificationEmail(String(data.get("email") || ""));
         setMessage(result.message || "Check your inbox to verify your email address.");
