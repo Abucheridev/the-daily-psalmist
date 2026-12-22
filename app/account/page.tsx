@@ -35,7 +35,7 @@ export default function AccountPage() {
         credentials: "same-origin", body: JSON.stringify({ email: verificationEmail }),
       });
       const result: any = await response.json();
-      setMessage(result.message || result.error || "Please check your inbox.");
+      setMessage([result.message || result.error || "Please check your inbox.", result.emailDiagnostic ? "Email diagnostic: " + result.emailDiagnostic : ""].filter(Boolean).join(" "));
     } catch { setMessage("We could not send the request. Please try again."); }
     finally { setBusy(false); }
   }
@@ -63,7 +63,7 @@ export default function AccountPage() {
       if (!response.ok) throw new Error([result.error || "We could not complete that request.", result.diagnostic ? "Diagnostic: " + result.diagnostic : ""].filter(Boolean).join(" "));
       if (mode === "register" && result.verificationPending) {
         setVerificationEmail(String(data.get("email") || ""));
-        setMessage(result.message || "Check your inbox to verify your email address.");
+        setMessage([result.message || "Check your inbox to verify your email address.", result.emailDiagnostic ? "Email diagnostic: " + result.emailDiagnostic : ""].filter(Boolean).join(" "));
         return;
       }
       window.location.assign(["admin", "editor", "author"].includes(result.user.role) ? "/studio" : "/account");
