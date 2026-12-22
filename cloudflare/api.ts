@@ -102,7 +102,7 @@ async function consumeRateLimit(env: Env, bucket: string, limit: number, windowS
 async function sendVerificationEmail(env: Env, request: Request, email: string, fullName: string, token: string): Promise<{ ok: boolean; diagnostic?: string }> {
   if (!env.RESEND_API_KEY) return { ok: false, diagnostic: "missing_resend_api_key" };
   if (!env.EMAIL_FROM) return { ok: false, diagnostic: "missing_email_from" };
-  const origin = (env.APP_URL || new URL(request.url).origin).replace(/\\/+$/, "");
+  const origin = (env.APP_URL || new URL(request.url).origin).replace(/\/+$/, "");
   const link = origin + '/verify-email?token=' + encodeURIComponent(token);
   const safeName = fullName.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] || c));
   const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;line-height:1.6"><h1>Verify your email</h1><p>Hello ' + safeName + ',</p><p>Thanks for joining The Daily Psalmist. Confirm your email address to activate your reader account.</p><p><a href="' + link + '">Verify email address</a></p><p>This link expires in 24 hours and can only be used once. If you did not create this account, ignore this message.</p><p>The Daily Psalmist - Stories Beyond Headlines</p></div>';
