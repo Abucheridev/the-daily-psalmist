@@ -197,6 +197,16 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP";
         if (!isPng && !isJpeg && !isWebp) return fail("The selected file is not a valid JPEG, PNG or WebP image.", 415);
 
+        let storedBytes = 0;
+        let cursor: string | undefined;
+        do {
+          const page = await env.MEDIA.list({ prefix: "articles/", cursor, limit: 1000 });
+          storedBytes += page.objects.reduce((sum, object) => sum + object.size, 0);
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+        if (storedBytes + totalBytes > 10_000_000_000)
+          return fail("The media storage allowance is full. An administrator must review storage before uploading more images.", 507);
+
         const extension = isJpeg ? "jpg" : isPng ? "png" : "webp";
         const key = "articles/" + user.id + "/" + crypto.randomUUID() + "." + extension;
         await env.MEDIA.put(key, bytes, {
