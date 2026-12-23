@@ -162,7 +162,7 @@ export default function StudioPage() {
                 <div className="word-tool-group">
                   <button type="button" title="Bold" onClick={() => formatText("**")}><b>B</b></button>
                   <button type="button" title="Italic" onClick={() => formatText("*")}><i>I</i></button>
-                  <button type="button" title="Underline" onClick={() => formatText("<u>", "</u>")}>U</button>
+                  <button type="button" title="Underline" onClick={() => formatText("++", "++")}>U</button>
                   <span className="word-tool-divider" />
                   <button type="button" title="Heading" onClick={() => insertLine("## ")}>H</button>
                   <button type="button" title="Quote" onClick={() => insertLine("> ")}>❝</button>
