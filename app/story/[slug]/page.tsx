@@ -14,7 +14,7 @@ type Story = {
 
 
 function renderInline(text: string) {
-  return text.split(/(\\*\\*.*?\\*\\*|\\*.*?\\*|\\+\\+.*?\\+\\+)/g).map((part, index) => {
+  return text.split(/(\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("++") && part.endsWith("++")) return <u key={index}>{part.slice(2, -2)}</u>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
@@ -23,13 +23,13 @@ function renderInline(text: string) {
 }
 
 function renderStoryBody(body: string) {
-  return body.split(/\\n{2,}/).map((block, index) => {
+  return body.split(/\n{2,}/).map((block, index) => {
     const line = block.trim();
     if (!line) return null;
     if (line.startsWith("## ")) return <h2 key={index}>{renderInline(line.slice(3))}</h2>;
     if (line.startsWith("> ")) return <blockquote key={index}>{renderInline(line.slice(2))}</blockquote>;
     if (line.startsWith("• ")) return <p className="story-list-item" key={index}>• {renderInline(line.slice(2))}</p>;
-    if (/^\\d+\\. /.test(line)) return <p className="story-list-item" key={index}>{line.match(/^\\d+\\. /)?.[0]}{renderInline(line.replace(/^\\d+\\. /, ""))}</p>;
+    if (/^\d+\. /.test(line)) return <p className="story-list-item" key={index}>{line.match(/^\d+\. /)?.[0]}{renderInline(line.replace(/^\d+\. /, ""))}</p>;
     return <p key={index}>{renderInline(line)}</p>;
   });
 }
