@@ -559,3 +559,6 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
 .live-note{font-size:11px;color:var(--muted);line-height:1.6;margin-top:14px}
 .live-footer{display:flex;justify-content:space-between;padding:24px clamp(20px,5vw,72px);border-top:1px solid var(--line);background:#fffdfa;color:var(--muted);font-size:10px;letter-spacing:.8px}
 @media(max-width:650px){.live-header{align-items:flex-start;gap:12px;flex-direction:column}.live-header nav{width:100%;justify-content:space-between}.live-main{padding-top:36px}.live-footer{gap:12px;flex-direction:column}}
+.live-player-frame{width:100%;aspect-ratio:16/9;background:#171717;display:block;margin-top:18px;border:0}
+.live-admin-panel input{width:100%;box-sizing:border-box}
+.live-note a{color:var(--brand-burgundy);text-decoration:underline}
