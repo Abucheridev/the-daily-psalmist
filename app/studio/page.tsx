@@ -295,7 +295,7 @@ export default function StudioPage() {
     <main className="studio-shell">
       <header className="studio-header">
         <a className="brand" href="/"><BrandLogo /></a>
-        <div className="studio-user"><span>{user?.fullName} · {user?.role === "author" ? "Writer/Editor" : user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
+        <div className="studio-user"><span>{user?.fullName} · {user?.role === "author" ? "Writer/Editor" : user?.role}</span>{user?.role === "admin" && <><a href="/live">Live News / Go Live</a><a href="/studio/advertising">Advertising</a></>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
       {user?.role === "admin" && <section className="studio-panel media-usage-panel"><div className="article-panel-heading"><div><p className="eyebrow">CLOUDFLARE R2</p><h2>Media storage</h2></div><span className="article-count">{mediaUsage ? mediaUsage.objects + " files" : "Loading…"}</span></div>{mediaUsage ? <><div className="media-usage-track"><span style={{ width: mediaUsage.percent + "%" }} /></div><p>{(mediaUsage.bytes / 1_000_000_000).toFixed(3)} GB currently stored (free tier reference: 10 GB-month; {mediaUsage.percent.toFixed(1)}%).</p>{mediaUsage.warning && <p className="media-usage-warning" role="alert">Storage is approaching 9 GB. Review and remove unused media before uploading more.</p>}</> : <p>Storage usage could not be loaded yet.</p>}</section>}
       <div className="studio-content studio-word-content">

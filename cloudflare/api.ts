@@ -3,7 +3,7 @@ type User = {
   id: string; full_name: string; username: string; email: string | null;
   role: Role; preferred_language: string; status: string;
 };
-export interface Env { DB: D1Database; MEDIA: R2Bucket; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; }
+export interface Env { DB: D1Database; MEDIA: R2Bucket; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; CF_STREAM_ACCOUNT_ID?: string; CF_STREAM_API_TOKEN?: string; }
 
 const COOKIE = "__Host-dp_session";
 const SESSION_DAYS = 7;
@@ -296,6 +296,61 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ bytes, objects, allowanceBytes: allowance, percent: Math.min(100, bytes / allowance * 100), warning: bytes >= 9_000_000_000 });
       }
 
+      if (request.method === "GET" && url.pathname === "/api/live/status") {
+        const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
+        let live: any = null;
+        try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
+        if (!live || live.status !== "live" || !live.playbackUrl) return json({ live: false });
+        return json({ live: true, title: live.title, playbackUrl: live.playbackUrl, startedAt: live.startedAt });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/admin/live/start") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Only the administrator can start a live broadcast.", 403);
+        if (!env.CF_STREAM_ACCOUNT_ID || !env.CF_STREAM_API_TOKEN) return fail("Live broadcasting is not configured yet. Cloudflare Stream credentials are required.", 503);
+        const body = await bodyJson(request);
+        const title = typeof body?.title === "string" ? body.title.trim().slice(0, 120) : "";
+        if (title.length < 5) return fail("Enter a broadcast title of at least 5 characters.", 400);
+        const current = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
+        let existing: any = null; try { existing = current?.setting_value ? JSON.parse(current.setting_value) : null; } catch {}
+        if (existing?.status === "live" || existing?.status === "starting") return fail("A live broadcast is already active or starting.", 409);
+        const response = await fetch("https://api.cloudflare.com/client/v4/accounts/" + encodeURIComponent(env.CF_STREAM_ACCOUNT_ID) + "/stream/live_inputs", {
+          method: "POST",
+          headers: { authorization: "Bearer " + env.CF_STREAM_API_TOKEN, "content-type": "application/json" },
+          body: JSON.stringify({ enabled: true, meta: { name: title }, preferLowLatency: true, recording: { mode: "off", hideLiveViewerCount: true, requireSignedURLs: false } })
+        });
+        const payload: any = await response.json().catch(() => null);
+        const input = payload?.result;
+        if (!response.ok || !payload?.success || !input?.webRTC?.url || !input?.webRTCPlayback?.url) {
+          console.error("[daily-psalmist] Stream live input creation failed", { status: response.status });
+          return fail("Cloudflare Stream could not create the live input. Check Stream activation and API token permissions.", 502);
+        }
+        const live = { id: input.uid, title, status: "starting", publishUrl: input.webRTC.url, playbackUrl: input.webRTCPlayback.url, startedAt: new Date().toISOString(), startedBy: user.id };
+        await env.DB.prepare("INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES ('live_broadcast', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP").bind(JSON.stringify(live)).run();
+        await audit(env, user.id, "live_broadcast_created", "live_broadcast", input.uid);
+        return json({ ok: true, id: input.uid, publishUrl: live.publishUrl, playbackUrl: live.playbackUrl, title }, 201);
+      }
+
+      if (request.method === "POST" && (url.pathname === "/api/admin/live/activate" || url.pathname === "/api/admin/live/end")) {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Only the administrator can manage live broadcasts.", 403);
+        const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
+        let live: any = null; try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
+        if (!live?.id) return fail("There is no live broadcast to update.", 404);
+        if (url.pathname.endsWith("/activate")) {
+          live.status = "live";
+          live.startedAt = new Date().toISOString();
+          await env.DB.prepare("UPDATE site_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = 'live_broadcast'").bind(JSON.stringify(live)).run();
+          await audit(env, user.id, "live_broadcast_started", "live_broadcast", live.id);
+          return json({ ok: true });
+        }
+        live.status = "ended"; live.endedAt = new Date().toISOString(); delete live.publishUrl; delete live.playbackUrl;
+        await env.DB.prepare("UPDATE site_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = 'live_broadcast'").bind(JSON.stringify(live)).run();
+        await audit(env, user.id, "live_broadcast_ended", "live_broadcast", live.id);
+        return json({ ok: true });
+      }
       if (request.method === "GET" && url.pathname === "/api/health")
         return json({ ok: true, service: "daily-psalmist-api" });
 
