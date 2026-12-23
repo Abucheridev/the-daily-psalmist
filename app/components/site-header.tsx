@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import BrandLogo from "./brand-logo";
+import ReaderAiAssistant from "./reader-ai-assistant";
 
 type CategoryLink = { name: string; slug: string };
 
@@ -41,6 +42,7 @@ export default function SiteHeader() {
         <a className={linkClass("/about")} href="/about" onClick={() => setMenuOpen(false)}>About</a>
         <a className={"editorial-account-link" + (active("/account") ? " active" : "")} href="/account" onClick={() => setMenuOpen(false)}>Account</a>
       </nav>
+      <ReaderAiAssistant />
     </header>
   );
 }

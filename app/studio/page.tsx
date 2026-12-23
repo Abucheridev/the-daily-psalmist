@@ -5,6 +5,7 @@ import BrandLogo from "../components/brand-logo";
 import SiteHeader from "../components/site-header";
 import SiteFooter from "../components/site-footer";
 import RichTextEditor, { type RichTextEditorHandle } from "../components/rich-text-editor";
+import NewsroomAiPanel from "../components/newsroom-ai-panel";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
@@ -27,7 +28,7 @@ export default function StudioPage() {
   const [storyExcerpt, setStoryExcerpt] = useState("");
   const [storyCategoryId, setStoryCategoryId] = useState("");
   const [storyLanguage, setStoryLanguage] = useState("en");
-  const [activeTab, setActiveTab] = useState<"Home" | "Insert" | "Layout" | "Review" | "View">("Home");
+  const [activeTab, setActiveTab] = useState<"Home" | "Insert" | "Layout" | "Review" | "View" | "AI">("Home");
   const [pageWidth, setPageWidth] = useState<"standard" | "wide" | "narrow">("standard");
   const [lineSpacing, setLineSpacing] = useState<"1.5" | "1.8" | "2">("1.8");
   const [textAlign, setTextAlign] = useState<"left" | "justify" | "center">("left");
@@ -310,7 +311,7 @@ export default function StudioPage() {
               <div className="word-ribbon-brand"><BrandLogo compact /><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
               <div className="word-save-state"><span className="word-save-dot" /> {editingArticleId ? "Editing existing story" : "New document · Not yet saved"}</div>
             </div>
-            <div className="word-tabs" role="tablist" aria-label="Document tools">{(["Home", "Insert", "Layout", "Review", "View"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
+            <div className="word-tabs" role="tablist" aria-label="Document tools">{(["Home", "Insert", "AI", "Layout", "Review", "View"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
             <form onSubmit={createArticle}>
               {activeTab === "Home" && <div className="word-toolbar" aria-label="Text formatting toolbar">
                 <div className="word-tool-group">
@@ -349,6 +350,7 @@ export default function StudioPage() {
                 {videoPreviewUrl && selectedVideo && <div className="video-upload-preview"><video src={videoPreviewUrl} controls playsInline preload="metadata" onLoadedMetadata={event => { const duration = event.currentTarget.duration; setVideoDuration(duration); if (duration > 90) setMessage("This video is " + Math.ceil(duration) + " seconds. The maximum is 90 seconds."); }} /><p>{selectedVideo.name} · {(selectedVideo.size / (1024 * 1024)).toFixed(2)} MB · {videoDuration === null ? "Checking duration…" : Math.ceil(videoDuration) + " seconds"}</p><div><button type="button" disabled={uploadingVideo || videoDuration === null || !Number.isFinite(videoDuration) || videoDuration <= 0 || videoDuration > 90} onClick={() => void uploadVideo()}>{uploadingVideo ? "Uploading…" : "Upload and insert video"}</button><button type="button" disabled={uploadingVideo} onClick={() => { setSelectedVideo(null); setVideoDuration(null); setVideoPreviewUrl(""); }}>Remove</button></div></div>}
                 <p>Place your cursor in the story first; uploaded media is inserted at that exact position. Images: up to 8 at a time, 5 MB each. Direct video: MP4 only, maximum 10 MB and 90 seconds. Preview each video before uploading. YouTube, Facebook and TikTok embeds remain available.</p>
               </div>}
+              {activeTab === "AI" && <NewsroomAiPanel title={storyTitle} content={bodyText} onInsert={value => editorRef.current?.insertMarkdown(value)} />}
               {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
               {activeTab === "View" && <div className="word-tab-panel word-view-tools" role="tabpanel" aria-label="View tools"><button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? "Exit focus mode" : "Focus mode"}</button><span>{focusMode ? "The writing guide and story list are hidden." : "Show the document on its normal workspace."}</span></div>}

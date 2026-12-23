@@ -3,7 +3,7 @@ type User = {
   id: string; full_name: string; username: string; email: string | null;
   role: Role; preferred_language: string; status: string;
 };
-export interface Env { DB: D1Database; MEDIA: R2Bucket; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; CF_STREAM_ACCOUNT_ID?: string; CF_STREAM_API_TOKEN?: string; }
+export interface Env { DB: D1Database; MEDIA: R2Bucket; AI?: { run(model: string, inputs: Record<string, unknown>): Promise<any> }; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; CF_STREAM_ACCOUNT_ID?: string; CF_STREAM_API_TOKEN?: string; }
 
 const COOKIE = "__Host-dp_session";
 const SESSION_DAYS = 7;
@@ -294,6 +294,96 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         } while (cursor);
         const allowance = 10_000_000_000;
         return json({ bytes, objects, allowanceBytes: allowance, percent: Math.min(100, bytes / allowance * 100), warning: bytes >= 9_000_000_000 });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/ai/reader") {
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+        const wait = await consumeRateLimit(env, "ai-reader:" + ip, 10, 300);
+        if (wait) return json({ error: "The reader assistant is busy. Please try again shortly." }, 429, { "retry-after": String(wait) });
+        if (!env.AI) return fail("The AI service is not connected yet.", 503);
+        const action = typeof body.action === "string" ? body.action : "ask";
+        if (!["ask", "summary", "explain", "translate"].includes(action)) return fail("Unsupported reader assistant action.", 400);
+        const question = typeof body.question === "string" ? body.question.trim().slice(0, 3000) : "";
+        const slug = typeof body.slug === "string" ? body.slug.trim().slice(0, 120) : "";
+        type ReaderArticle = { title: string; excerpt: string | null; body: string };
+        let article: ReaderArticle | null = null;
+        if (slug) article = await env.DB.prepare("SELECT title, excerpt, body FROM articles WHERE slug = ? AND status = 'published' LIMIT 1").bind(slug).first<ReaderArticle>();
+        if (slug && !article) return fail("That published article could not be found.", 404);
+        if (action !== "summary" && !question) return fail("Enter a question for the assistant.", 400);
+        const context = article ? "\nCURRENT ARTICLE:\nTitle: " + article.title + "\nSummary: " + (article.excerpt || "") + "\nArticle text: " + article.body.slice(0, 12000) : "";
+        const task = action === "summary" ? "Summarise the supplied published article in clear, neutral language. Use 3-5 concise bullet points and a one-sentence takeaway." : action === "explain" ? "Explain the supplied article or topic in plain language without changing its meaning." : action === "translate" ? "Translate the supplied article context or question into Kiswahili, preserving names, figures and meaning." : "Answer the reader's question accurately using the supplied article when present. If the article does not contain the answer, say so; do not invent facts. Keep the response concise.";
+        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages: [{ role: "system", content: "You are The Daily Psalmist's reader assistant. Be factual, neutral and concise. Distinguish confirmed facts from uncertainty. Never fabricate sources or details." }, { role: "user", content: task + context + "\n\nReader request: " + question }] });
+        const answer = typeof result?.response === "string" ? result.response : typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "The assistant could not produce a response. Please try again.";
+        return json({ answer, articleTitle: article?.title || null });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/ai/newsroom") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("Editorial access required.", 403);
+        const wait = await consumeRateLimit(env, "ai-newsroom:" + user.id, 20, 600);
+        if (wait) return json({ error: "The newsroom assistant has reached its short-term usage limit. Try again later." }, 429, { "retry-after": String(wait) });
+        if (!env.AI) return fail("The AI service is not connected yet.", 503);
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const action = typeof body.action === "string" ? body.action : "ideas";
+        if (!["draft", "polish", "headlines", "ideas", "research", "advice"].includes(action)) return fail("Unsupported newsroom action.", 400);
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 4000) : "";
+        const title = typeof body.title === "string" ? body.title.trim().slice(0, 180) : "";
+        const content = typeof body.content === "string" ? body.content.trim().slice(0, 12000) : "";
+        if (!prompt && !title && !content) return fail("Provide a topic, headline or article text first.", 400);
+        let sources: { title: string; url: string; description: string }[] = [];
+        if (action === "research") {
+          const q = encodeURIComponent((prompt || title).slice(0, 180));
+          try {
+            const response = await fetch("https://www.bing.com/news/search?q=" + q + "&format=rss&setlang=en-US", { headers: { "user-agent": "TheDailyPsalmistNewsResearch/1.0", accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(9000) });
+            if (response.ok) {
+              const xml = await response.text();
+              const items = [...xml.matchAll(/<item>([\s\S]*?)<\/item>/gi)].slice(0, 8);
+              sources = items.map(match => {
+                const block = match[1];
+                const field = (name: string) => {
+                  const found = block.match(new RegExp("<" + name + "[^>]*>([\\s\\S]*?)</" + name + ">", "i"));
+                  return (found?.[1] || "").replace(/<!\[CDATA\[|\]\]>/g, "").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/<[^>]*>/g, " ").trim();
+                };
+                return { title: field("title").slice(0, 240), url: field("link").slice(0, 1000), description: field("description").slice(0, 500) };
+              }).filter(item => item.title && /^https:\/\//.test(item.url));
+            }
+          } catch { sources = []; }
+        }
+        const tasks: Record<string, string> = { draft: "Create a well-structured news article draft based only on the supplied material. Mark unverified details clearly and never invent quotes, facts or eyewitness accounts.", polish: "Edit the supplied article for clarity, grammar, flow and professional newsroom style. Preserve the author's meaning and facts. Return the revised article, then a short list of important edits.", headlines: "Suggest 8 accurate, compelling headline options with different angles. Avoid sensationalism and unsupported claims.", ideas: "Suggest 10 original, relevant story ideas and angles for a Kenyan and international digital newsroom. Explain why each is worth investigating.", research: "Prepare a research brief from the search results. Identify what is known, what needs verification, possible follow-up angles and questions for reporters. Cite every result with its supplied source URL. Search results are leads, not verified facts. Compare them with the Daily Psalmist coverage list and flag likely uncovered topics.", advice: "Act as a senior editor. Give practical editorial advice, identify gaps and risks, suggest a stronger angle and list the next reporting steps." };
+        const published = action === "research" ? await env.DB.prepare("SELECT title, slug FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 80").all<{ title: string; slug: string }>() : { results: [] as { title: string; slug: string }[] };
+        const coverageText = published.results.length ? "\nRECENTLY PUBLISHED BY THE DAILY PSALMIST (compare against these):\n" + published.results.map(item => "- " + item.title + " (/story/" + item.slug + ")").join("\n") : "";
+        const sourceText = (sources.length ? "\nWEB SEARCH LEADS (unverified; cite URLs and do not treat as confirmed):\n" + sources.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n") : "") + coverageText;
+        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages: [{ role: "system", content: "You are The Daily Psalmist's senior newsroom assistant. Prioritise accuracy, Kenyan context where relevant, balanced language and ethical journalism. Never fabricate facts, sources, quotes, dates or statistics. Clearly flag claims requiring independent verification. AI output is a draft for a human journalist, never publish automatically." }, { role: "user", content: tasks[action] + "\n\nTopic/request: " + prompt + "\nHeadline: " + title + "\nArticle material: " + content + sourceText }] });
+        const answer = typeof result?.response === "string" ? result.response : typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "The assistant could not produce a response. Please try again.";
+        await audit(env, user.id, "ai_newsroom_used", "ai", action);
+        return json({ answer, sources });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/ai/image") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("Editorial access required.", 403);
+        if (!env.AI || !env.MEDIA) return fail("AI image generation or media storage is not configured.", 503);
+        const wait = await consumeRateLimit(env, "ai-image:" + user.id, 3, 3600);
+        if (wait) return json({ error: "You have reached the image-generation limit of 3 per hour. Try again later." }, 429, { "retry-after": String(wait) });
+        const body = await bodyJson(request); if (!body) return fail("Invalid request body.", 400);
+        const prompt = typeof body.prompt === "string" ? body.prompt.trim().slice(0, 1200) : "";
+        if (prompt.length < 12) return fail("Describe the editorial image in at least 12 characters.", 400);
+        let storedBytes = 0, cursor: string | undefined;
+        do { const page = await env.MEDIA.list({ prefix: "articles/", cursor, limit: 1000 }); storedBytes += page.objects.reduce((sum, object) => sum + object.size, 0); cursor = page.truncated ? page.cursor : undefined; } while (cursor);
+        if (storedBytes >= 10_000_000_000) return fail("Media storage is full. Remove unused files before generating another image.", 507);
+        const generated = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", { prompt: "Create an original editorial illustration for a news publication. Do not include text, captions, logos, watermarks, or pretend to depict a real photograph. " + prompt, steps: 4 });
+        const encoded = typeof generated?.image === "string" ? generated.image : "";
+        if (!encoded) return fail("The image model did not return an image. Please try another description.", 502);
+        const binary = atob(encoded), bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        if (bytes.byteLength > 5 * 1024 * 1024 || storedBytes + bytes.byteLength > 10_000_000_000) return fail("The generated image exceeds the available media storage allowance.", 507);
+        const key = "articles/" + user.id + "/ai-" + crypto.randomUUID() + ".jpg";
+        await env.MEDIA.put(key, bytes, { httpMetadata: { contentType: "image/jpeg", cacheControl: "public, max-age=31536000, immutable" }, customMetadata: { uploadedBy: user.id, mediaType: "ai-generated", aiGenerated: "true" } });
+        await audit(env, user.id, "ai_image_generated", "media", key);
+        return json({ url: new URL("/media/" + key, request.url).toString(), key, aiGenerated: true }, 201);
       }
 
       if (request.method === "GET" && url.pathname === "/api/live/status") {
