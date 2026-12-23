@@ -489,3 +489,16 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
 .word-cancel-edit { padding:11px 15px;border:1px solid var(--line);background:#fff;color:var(--brand-burgundy);font:inherit;font-size:11px;cursor:pointer; }
 .word-actions { align-items:center; }
 .word-actions > p { max-width:540px; }
+
+
+/* Responsive third-party video embeds in published stories */
+.story-video-embed { position:relative;width:100%;max-width:860px;margin:28px auto;overflow:hidden;aspect-ratio:16/9;background:#171315;border-radius:3px; }
+.story-video-embed iframe { position:absolute;inset:0;width:100%;height:100%;border:0; }
+.story-video-tiktok { width:min(100%,420px);aspect-ratio:9/16;background:#000; }
+.story-video-facebook { aspect-ratio:16/9; }
+.word-insert-panel { align-items:flex-start; }
+.word-insert-panel .word-tool-group { flex-wrap:wrap; }
+@media(max-width:600px) {
+ .story-video-embed { margin:22px auto; }
+ .story-video-tiktok { width:min(100%,340px); }
+}

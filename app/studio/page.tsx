@@ -109,6 +109,33 @@ export default function StudioPage() {
     insertAtCursor(`![${alt.trim()}](${url.trim()})`);
   }
 
+  function insertVideo(provider: "youtube" | "facebook" | "tiktok") {
+    const labels = { youtube: "YouTube", facebook: "Facebook", tiktok: "TikTok" };
+    const url = window.prompt("Paste the full public " + labels[provider] + " video URL");
+    if (!url) return;
+    try {
+      const parsed = new URL(url.trim());
+      const host = parsed.hostname.toLowerCase().replace("www.", "");
+      const parts = parsed.pathname.split("/").filter(Boolean);
+      let valid = false;
+      if (provider === "youtube") {
+        const id = host === "youtu.be" ? parts[0] : parsed.searchParams.get("v") || (["shorts", "live", "embed"].includes(parts[0]) ? parts[1] : "");
+        valid = ["youtube.com", "m.youtube.com", "youtube-nocookie.com", "youtu.be"].includes(host) && /^[A-Za-z0-9_-]{11}$/.test(id || "");
+      } else if (provider === "facebook") {
+        valid = ["facebook.com", "m.facebook.com", "fb.watch"].includes(host) && (host === "fb.watch" || ["watch", "videos", "reel", "reels"].some(part => parts.includes(part)));
+      } else {
+        const videoIndex = parts.indexOf("video");
+        valid = ["tiktok.com", "m.tiktok.com"].includes(host) && parts[0]?.startsWith("@") && videoIndex >= 1 && /^\d{10,25}$/.test(parts[videoIndex + 1] || "");
+      }
+      if (!valid || parsed.protocol !== "https:") throw new Error("unsupported");
+      const newline = String.fromCharCode(10);
+      insertAtCursor(newline + newline + "@[" + provider + "](" + parsed.toString() + ")" + newline + newline);
+      setMessage(labels[provider] + " video embed added. It will appear in the published story.");
+    } catch {
+      setMessage("That does not look like a supported public " + labels[provider] + " video link. Use the full https:// video URL.");
+    }
+  }
+
   async function createArticle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
     const form = event.currentTarget;
@@ -232,7 +259,7 @@ export default function StudioPage() {
                   <button type="button" title="Redo" onClick={() => editorRef.current?.focus()}>↷</button>
                 </div>
               </div>}
-              {activeTab === "Insert" && <div className="word-tab-panel" role="tabpanel" aria-label="Insert tools"><div className="word-tool-group"><button type="button" onClick={insertLink}>↗ Link</button><button type="button" onClick={insertImage}>▧ Image</button><button type="button" onClick={() => insertAtCursor("\n---\n")}>Horizontal line</button><button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button></div><p>Add a link, image, divider or simple table at the cursor position in your story.</p></div>}
+              {activeTab === "Insert" && <div className="word-tab-panel word-insert-panel" role="tabpanel" aria-label="Insert tools"><div className="word-tool-group"><button type="button" onClick={insertLink}>↗ Link</button><button type="button" onClick={insertImage}>▧ Image URL</button><button type="button" onClick={() => insertVideo("youtube")}>▶ YouTube</button><button type="button" onClick={() => insertVideo("facebook")}>f Facebook</button><button type="button" onClick={() => insertVideo("tiktok")}>♪ TikTok</button></div><div className="word-tool-group"><button type="button" onClick={() => insertAtCursor("\n---\n")}>Horizontal line</button><button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button></div><p>Embed public videos from YouTube, Facebook or TikTok. Videos remain hosted by their platforms; no video files are uploaded to The Daily Psalmist.</p></div>}
               {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
               {activeTab === "View" && <div className="word-tab-panel word-view-tools" role="tabpanel" aria-label="View tools"><button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? "Exit focus mode" : "Focus mode"}</button><span>{focusMode ? "The writing guide and story list are hidden." : "Show the document on its normal workspace."}</span></div>}

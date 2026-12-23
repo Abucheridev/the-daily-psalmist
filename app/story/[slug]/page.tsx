@@ -27,10 +27,40 @@ function renderInline(text: string) {
   });
 }
 
+function videoEmbed(block: string) {
+  const match = block.match(/^@\[([a-z]+)\]\((https:\/\/[^)\s]+)\)$/i);
+  if (!match || !["youtube", "facebook", "tiktok"].includes(match[1].toLowerCase())) return null;
+  const provider = match[1].toLowerCase();
+  let source = "";
+  let title = "";
+  try {
+    const url = new URL(match[2]);
+    const host = url.hostname.toLowerCase().replace("www.", "");
+    const parts = url.pathname.split("/").filter(Boolean);
+    if (provider === "youtube" && ["youtube.com", "m.youtube.com", "youtube-nocookie.com", "youtu.be"].includes(host)) {
+      const id = host === "youtu.be" ? parts[0] : url.searchParams.get("v") || (["shorts", "live", "embed"].includes(parts[0]) ? parts[1] : "");
+      if (/^[A-Za-z0-9_-]{11}$/.test(id || "")) { source = "https://www.youtube-nocookie.com/embed/" + id; title = "YouTube video"; }
+    } else if (provider === "facebook" && ["facebook.com", "m.facebook.com", "fb.watch"].includes(host)) {
+      if (host === "fb.watch" || ["watch", "videos", "reel", "reels"].some(part => parts.includes(part))) {
+        source = "https://www.facebook.com/plugins/video.php?href=" + encodeURIComponent(url.toString()) + "&show_text=false";
+        title = "Facebook video";
+      }
+    } else if (provider === "tiktok" && ["tiktok.com", "m.tiktok.com"].includes(host)) {
+      const videoIndex = parts.indexOf("video");
+      const id = videoIndex >= 1 ? parts[videoIndex + 1] : "";
+      if (/^\d{10,25}$/.test(id || "")) { source = "https://www.tiktok.com/player/v1/" + id; title = "TikTok video"; }
+    }
+  } catch { return null; }
+  if (!source) return null;
+  return <div className={"story-video-embed story-video-" + provider}><iframe src={source} title={title} loading="lazy" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share" allowFullScreen referrerPolicy="strict-origin-when-cross-origin" /></div>;
+}
+
 function renderStoryBody(body: string) {
   return body.split(/\n{2,}/).map((block, index) => {
     const line = block.trim();
     if (!line) return null;
+    const embeddedVideo = videoEmbed(line);
+    if (embeddedVideo) return <div key={index}>{embeddedVideo}</div>;
     if (line === "---") return <hr key={index} />;
     if (line.startsWith("|")) {
       const rows = line.split("\n").filter(row => row.trim().startsWith("|")).map(row => row.split("|").slice(1, -1).map(cell => cell.trim()));
