@@ -300,8 +300,33 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
         let live: any = null;
         try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
-        if (!live || live.status !== "live" || !live.playbackUrl) return json({ live: false });
-        return json({ live: true, title: live.title, playbackUrl: live.playbackUrl, startedAt: live.startedAt });
+        if (!live || live.status !== "live" || !live.embedUrl) return json({ live: false });
+        return json({ live: true, provider: live.provider || "youtube", title: live.title, embedUrl: live.embedUrl, watchUrl: live.watchUrl, startedAt: live.startedAt });
+      }
+
+      if (request.method === "POST" && url.pathname === "/api/admin/live/youtube") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Only the administrator can publish a live broadcast.", 403);
+        const body = await bodyJson(request);
+        const title = typeof body?.title === "string" ? body.title.trim().slice(0, 120) : "";
+        const rawUrl = typeof body?.youtubeUrl === "string" ? body.youtubeUrl.trim() : "";
+        if (title.length < 5) return fail("Enter a broadcast title of at least 5 characters.", 400);
+        let parsed: URL;
+        try { parsed = new URL(rawUrl); } catch { return fail("Enter a valid YouTube Live link.", 400); }
+        if (parsed.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(parsed.hostname)) return fail("Use a YouTube video or live link beginning with https://www.youtube.com or https://youtu.be.", 400);
+        let videoId = "";
+        if (parsed.hostname === "youtu.be") videoId = parsed.pathname.split("/").filter(Boolean)[0] || "";
+        else if (parsed.pathname === "/watch") videoId = parsed.searchParams.get("v") || "";
+        else if (["/live/", "/embed/", "/shorts/"].some(prefix => parsed.pathname.startsWith(prefix))) videoId = parsed.pathname.split("/").filter(Boolean)[1] || "";
+        if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return fail("That link does not contain a valid YouTube video ID. Copy the live stream's share link from YouTube Studio.", 400);
+        const current = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
+        let existing: any = null; try { existing = current?.setting_value ? JSON.parse(current.setting_value) : null; } catch {}
+        if (existing?.status === "live") return fail("A live broadcast is already published. Remove it before publishing another.", 409);
+        const live = { id: "youtube:" + videoId, provider: "youtube", videoId, title, status: "live", embedUrl: "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1&rel=0", watchUrl: "https://www.youtube.com/watch?v=" + videoId, startedAt: new Date().toISOString(), startedBy: user.id };
+        await env.DB.prepare("INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES ('live_broadcast', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP").bind(JSON.stringify(live)).run();
+        await audit(env, user.id, "youtube_live_published", "live_broadcast", live.id);
+        return json({ ok: true, title, watchUrl: live.watchUrl }, 201);
       }
 
       if (request.method === "POST" && url.pathname === "/api/admin/live/start") {
@@ -338,6 +363,14 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (user.role !== "admin") return fail("Only the administrator can manage live broadcasts.", 403);
         const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
         let live: any = null; try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
+        if (url.pathname.endsWith("/end")) {
+          if (!live || live.status !== "live") return fail("There is no live broadcast to end.", 404);
+          live.status = "ended"; live.endedAt = new Date().toISOString();
+          delete live.publishUrl; delete live.playbackUrl; delete live.embedUrl;
+          await env.DB.prepare("UPDATE site_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = 'live_broadcast'").bind(JSON.stringify(live)).run();
+          await audit(env, user.id, "live_broadcast_ended", "live_broadcast", live.id || null);
+          return json({ ok: true });
+        }
         if (!live?.id) return fail("There is no live broadcast to update.", 404);
         if (url.pathname.endsWith("/activate")) {
           live.status = "live";
