@@ -667,3 +667,5 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
   .studio-area-label { font-size:10px; }
   .studio-header { align-items:flex-start; }
 }
+
+.editorial-menu-loading { display:block; padding:12px; color:#8c7a7f; font-size:11px; }
