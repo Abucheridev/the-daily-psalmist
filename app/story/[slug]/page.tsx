@@ -12,6 +12,28 @@ type Story = {
   category_name: string | null; author_name: string | null;
 };
 
+
+function renderInline(text: string) {
+  return text.split(/(\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
+    if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
+    if (part.startsWith("++") && part.endsWith("++")) return <u key={index}>{part.slice(2, -2)}</u>;
+    if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
+    return part;
+  });
+}
+
+function renderStoryBody(body: string) {
+  return body.split(/\n{2,}/).map((block, index) => {
+    const line = block.trim();
+    if (!line) return null;
+    if (line.startsWith("## ")) return <h2 key={index}>{renderInline(line.slice(3))}</h2>;
+    if (line.startsWith("> ")) return <blockquote key={index}>{renderInline(line.slice(2))}</blockquote>;
+    if (line.startsWith("• ")) return <p className="story-list-item" key={index}>• {renderInline(line.slice(2))}</p>;
+    if (/^\d+\. /.test(line)) return <p className="story-list-item" key={index}>{line.match(/^\d+\. /)?.[0]}{renderInline(line.replace(/^\d+\. /, ""))}</p>;
+    return <p key={index}>{renderInline(line)}</p>;
+  });
+}
+
 export default function StoryPage() {
   const params = useParams<{ slug: string }>();
   const [story, setStory] = useState<Story | null>(null);
@@ -44,7 +66,7 @@ export default function StoryPage() {
         <AdSlot placement="story_inline" />
         {story.featured_image_url && <img className="story-feature-image" src={story.featured_image_url} alt="" />}
         {story.video_url && <p className="story-video-link"><a href={story.video_url} target="_blank" rel="noreferrer">Watch the related video ↗</a></p>}
-        <div className="story-body">{story.body.split(/\n{2,}/).map((paragraph, index) => <p key={index}>{paragraph}</p>)}</div>
+        <div className="story-body">{renderStoryBody(story.body)}</div>
         <CommentSection slug={params.slug} />
         {story.external_link && <p className="story-source"><a href={story.external_link} target="_blank" rel="noreferrer">Read the related source ↗</a></p>}
         <div className="story-end"><span>✦</span><p>Thank you for reading The Daily Psalmist.</p><a href="/account">Join the reader community ↗</a></div>

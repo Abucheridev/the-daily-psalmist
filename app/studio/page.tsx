@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
@@ -16,6 +16,9 @@ export default function StudioPage() {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [selected, setSelected] = useState("all");
+  const [wordCount, setWordCount] = useState(0);
+  const [bodyText, setBodyText] = useState("");
+  const editorRef = useRef<HTMLTextAreaElement>(null);
 
   async function load() {
     setBusy(true);
@@ -41,13 +44,39 @@ export default function StudioPage() {
   }
   useEffect(() => { void load(); }, []);
 
+  function formatText(before: string, after = before) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const start = editor.selectionStart, end = editor.selectionEnd;
+    const selectedText = bodyText.slice(start, end) || "your text";
+    const next = bodyText.slice(0, start) + before + selectedText + after + bodyText.slice(end);
+    setBodyText(next);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
+    requestAnimationFrame(() => {
+      editor.focus();
+      const cursor = start + before.length + selectedText.length + after.length;
+      editor.setSelectionRange(cursor, cursor);
+    });
+  }
+
+  function insertLine(prefix: string) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const start = editor.selectionStart;
+    const lineStart = bodyText.lastIndexOf("\n", start - 1) + 1;
+    const next = bodyText.slice(0, lineStart) + prefix + bodyText.slice(lineStart);
+    setBodyText(next);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
+    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + prefix.length, start + prefix.length); });
+  }
+
   async function createArticle(event: FormEvent<HTMLFormElement>) {
     event.preventDefault(); setSaving(true); setMessage("");
     const form = event.currentTarget;
     const data = new FormData(form);
     const payload = {
       title: String(data.get("title") || ""), excerpt: String(data.get("excerpt") || ""),
-      body: String(data.get("body") || ""), categoryId: String(data.get("categoryId") || "") || null,
+      body: bodyText.trim(), categoryId: String(data.get("categoryId") || "") || null,
       language: String(data.get("language") || "en"),
     };
     try {
@@ -57,7 +86,7 @@ export default function StudioPage() {
       });
       const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "Draft could not be saved.");
-      form.reset();
+      form.reset(); setBodyText(""); setWordCount(0);
       setMessage("Draft saved. It has not been published.");
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save draft."); }
@@ -114,40 +143,64 @@ export default function StudioPage() {
         <a className="brand" href="/"><span className="brand-mark">DP</span><span><strong>The Daily Psalmist</strong><small>EDITORIAL STUDIO</small></span></a>
         <div className="studio-user"><span>{user?.fullName} · {user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
-      <div className="studio-content">
-        <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Editorial studio</h1><p>Prepare stories, manage drafts and move work through editorial review.</p></div><span className="role-pill">{user?.role}</span></div>
+      <div className="studio-content studio-word-content">
+        <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Writer's room</h1><p>A focused writing space for stories that deserve more than a headline.</p></div><span className="role-pill">{user?.role}</span></div>
         {message && <p className="studio-message" role="status">{message}</p>}
-        <div className="studio-grid">
-          <section className="studio-panel">
-            <p className="eyebrow">NEW STORY</p><h2>Create a draft</h2>
-            <p className="panel-copy">Every new story starts as a draft. Authors can submit for review; editors and administrators control publication.</p>
-            <form className="studio-form" onSubmit={createArticle}>
-              <label>Headline<input name="title" required minLength={5} maxLength={180} placeholder="Write a clear, accurate headline" /></label>
-              <label>Short summary <span>(optional)</span><textarea name="excerpt" rows={2} maxLength={500} placeholder="A concise introduction for readers" /></label>
-              <div className="studio-form-row">
-                <label>Category<select name="categoryId" defaultValue=""><option value="">Select category</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+        <div className="word-workspace">
+          <section className="word-document-panel">
+            <div className="word-ribbon-top">
+              <div className="word-ribbon-brand"><span className="word-app-icon">DP</span><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
+              <div className="word-save-state"><span className="word-save-dot" /> New document · Not yet saved</div>
+            </div>
+            <div className="word-tabs"><span className="active">Home</span><span>Insert</span><span>Layout</span><span>Review</span><span>View</span></div>
+            <form onSubmit={createArticle}>
+              <div className="word-toolbar" aria-label="Text formatting toolbar">
+                <div className="word-tool-group">
+                  <label className="word-select-label">Font <select aria-label="Font" defaultValue="Georgia"><option>Georgia</option><option>Arial</option><option>Times New Roman</option><option>Verdana</option></select></label>
+                  <label className="word-select-label">Size <select aria-label="Font size" defaultValue="12"><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>24</option></select></label>
+                </div>
+                <div className="word-tool-group">
+                  <button type="button" title="Bold" onClick={() => formatText("**")}><b>B</b></button>
+                  <button type="button" title="Italic" onClick={() => formatText("*")}><i>I</i></button>
+                  <button type="button" title="Underline" onClick={() => formatText("++", "++")}>U</button>
+                  <span className="word-tool-divider" />
+                  <button type="button" title="Heading" onClick={() => insertLine("## ")}>H</button>
+                  <button type="button" title="Quote" onClick={() => insertLine("> ")}>❝</button>
+                  <button type="button" title="Bullet list" onClick={() => insertLine("• ")}>☷</button>
+                  <button type="button" title="Numbered list" onClick={() => insertLine("1. ")}>1.</button>
+                </div>
+                <div className="word-tool-group">
+                  <button type="button" title="Undo" onClick={() => editorRef.current?.focus()}>↶</button>
+                  <button type="button" title="Redo" onClick={() => editorRef.current?.focus()}>↷</button>
+                </div>
+              </div>
+              <div className="word-meta-fields">
+                <label>Category<select name="categoryId" defaultValue=""><option value="">Choose section</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
                 <label>Language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
               </div>
-              <label>Story body<textarea name="body" rows={10} required minLength={30} maxLength={100000} placeholder="Write the full story…" /></label>
-              <button className="account-submit" disabled={saving}>{saving ? "Saving…" : "Save as draft"}</button>
+              <div className="word-page-wrap">
+                <div className="word-page">
+                  <input className="word-title-input" name="title" required minLength={5} maxLength={180} placeholder="Untitled story" aria-label="Story headline" />
+                  <textarea className="word-subtitle-input" name="excerpt" rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
+                  <div className="word-author-line">By {user?.fullName || "Your name"} · The Daily Psalmist</div>
+                  <div className="word-page-rule" />
+                  <textarea ref={editorRef} className="word-writing-canvas" value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
+                </div>
+              </div>
+              <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>
+              <div className="word-actions"><p>Every new story is saved as a draft. Only editors and administrators can publish.</p><button className="account-submit" disabled={saving}>{saving ? "Saving document…" : "Save draft"}</button></div>
             </form>
           </section>
-          <section className="studio-panel article-panel">
-            <div className="article-panel-heading"><div><p className="eyebrow">CONTENT</p><h2>Stories in progress</h2></div><span className="article-count">{articles.length}</span></div>
-            <div className="article-filters">{["all","draft","review","published","archived"].map(status => <button key={status} type="button" className={selected === status ? "active" : ""} onClick={() => setSelected(status)}>{status === "all" ? "All" : status}</button>)}</div>
-            {visibleArticles.length === 0 ? <div className="empty-articles"><span>✦</span><strong>No stories here yet</strong><p>New drafts and assigned stories will appear in this space.</p></div> :
-              <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · Updated {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}{user?.role === "author" && article.status === "draft" && <button type="button" onClick={() => updateStatus(article.id, "review")}>Submit for review</button>}</div></article>)}</div>}
-          </section>
+          <aside className="word-side-panel">
+            <section className="studio-panel"><p className="eyebrow">WRITING GUIDE</p><h2>Before you publish</h2><ul><li>Verify names, dates and figures.</li><li>Separate confirmed facts from claims.</li><li>Include useful context and relevant sources.</li><li>Use a clear headline and concise opening.</li></ul></section>
+            <section className="studio-panel"><p className="eyebrow">YOUR STORIES</p><h2>Stories in progress</h2><div className="article-filters">{["all","draft","review","published","archived"].map(status => <button key={status} type="button" className={selected === status ? "active" : ""} onClick={() => setSelected(status)}>{status === "all" ? "All" : status}</button>)}</div>
+              <span className="article-count">{articles.length} stories</span>
+              {visibleArticles.length === 0 ? <div className="empty-articles"><strong>No stories here yet</strong><p>Your drafts and submitted stories will appear here.</p></div> : <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user?.role === "author" && article.status === "draft" && <button type="button" onClick={() => updateStatus(article.id, "review")}>Submit for review</button>}{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}</div></article>)}</div>}
+            </section>
+          </aside>
         </div>
-        {user && ["admin","editor"].includes(user.role) && <section className="studio-panel moderation-panel">
-          <div className="article-panel-heading"><div><p className="eyebrow">COMMUNITY SAFETY</p><h2>Comment reports</h2></div><span className="article-count">{reports.length} open</span></div>
-          {reports.length === 0 ? <p className="comments-empty">No open reports. Reader comments are visible immediately and can be moderated here.</p> :
-            <div className="report-list">{reports.map(report => <article className="report-row" key={report.id}>
-              <div><p className="report-context">{report.article_title} · Reported by {report.reporter_name}</p><p className="report-comment">“{report.comment_body}”</p><p className="report-reason">Reason: {report.reason}{report.details ? " · " + report.details : ""}</p></div>
-              <div className="article-actions"><button type="button" onClick={() => resolveReport(report, "dismiss")}>Dismiss</button><button type="button" onClick={() => resolveReport(report, "hide")}>Hide comment</button></div>
-            </article>)}</div>}
-        </section>}
-        <p className="studio-security">Publishing permissions are checked by the Cloudflare API. This workspace does not provide public role elevation.</p>
+        {user && ["admin","editor"].includes(user.role) && <section className="studio-panel moderation-panel"><div className="article-panel-heading"><div><p className="eyebrow">COMMUNITY SAFETY</p><h2>Comment reports</h2></div><span className="article-count">{reports.length} open</span></div>{reports.length === 0 ? <p className="comments-empty">No open reports.</p> : <div className="report-list">{reports.map(report => <article className="report-row" key={report.id}><div><p className="report-context">{report.article_title} · Reported by {report.reporter_name}</p><p className="report-comment">“{report.comment_body}”</p><p className="report-reason">Reason: {report.reason}{report.details ? " · " + report.details : ""}</p></div><div className="article-actions"><button type="button" onClick={() => resolveReport(report, "dismiss")}>Dismiss</button><button type="button" onClick={() => resolveReport(report, "hide")}>Hide comment</button></div></article>)}</div>}</section>}
+        <p className="studio-security">Your author permissions are enforced by the Cloudflare API. Stories remain drafts until submitted for editorial review.</p>
       </div>
     </main>
   );
