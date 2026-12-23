@@ -3,7 +3,7 @@ type User = {
   id: string; full_name: string; username: string; email: string | null;
   role: Role; preferred_language: string; status: string;
 };
-export interface Env { DB: D1Database; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; }
+export interface Env { DB: D1Database; MEDIA: R2Bucket; RESEND_API_KEY?: string; EMAIL_FROM?: string; APP_URL?: string; }
 
 const COOKIE = "__Host-dp_session";
 const SESSION_DAYS = 7;
@@ -151,6 +151,62 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
     }
     let diagnosticStage = "request";
     try {
+      if (request.method === "POST" && url.pathname === "/api/editor/media") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        if (!env.MEDIA) return fail("Image storage is not configured.", 503);
+
+        const retryAfter = await consumeRateLimit(env, "media:user:" + user.id, 30, 3600);
+        if (retryAfter) return json({ error: "You have reached the hourly image upload limit. Try again later." }, 429, { "retry-after": String(retryAfter) });
+
+        const maxBytes = 5 * 1024 * 1024;
+        const declaredLength = Number(request.headers.get("content-length") ?? 0);
+        if (declaredLength > maxBytes) return fail("Each image must be 5 MB or smaller.", 413);
+
+        const contentType = (request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase();
+        if (!["image/jpeg", "image/png", "image/webp"].includes(contentType))
+          return fail("Use a JPEG, PNG or WebP image.", 415);
+
+        const reader = request.body?.getReader();
+        if (!reader) return fail("Image file is empty.", 400);
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          totalBytes += part.value.byteLength;
+          if (totalBytes > maxBytes) {
+            await reader.cancel();
+            return fail("Each image must be 5 MB or smaller.", 413);
+          }
+          chunks.push(part.value);
+        }
+        if (!totalBytes) return fail("Image file is empty.", 400);
+
+        const bytes = new Uint8Array(totalBytes);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+
+        const isPng = contentType === "image/png" &&
+          bytes.length >= 8 && [137, 80, 78, 71, 13, 10, 26, 10].every((value, index) => bytes[index] === value);
+        const isJpeg = contentType === "image/jpeg" &&
+          bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255;
+        const isWebp = contentType === "image/webp" &&
+          bytes.length >= 12 && String.fromCharCode(...bytes.subarray(0, 4)) === "RIFF" &&
+          String.fromCharCode(...bytes.subarray(8, 12)) === "WEBP";
+        if (!isPng && !isJpeg && !isWebp) return fail("The selected file is not a valid JPEG, PNG or WebP image.", 415);
+
+        const extension = isJpeg ? "jpg" : isPng ? "png" : "webp";
+        const key = "articles/" + user.id + "/" + crypto.randomUUID() + "." + extension;
+        await env.MEDIA.put(key, bytes, {
+          httpMetadata: { contentType, cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { uploadedBy: user.id },
+        });
+        await audit(env, user.id, "article_image_uploaded", "media", key);
+        return json({ key, url: new URL("/media/" + key, request.url).toString(), size: totalBytes }, 201);
+      }
+
       if (request.method === "GET" && url.pathname === "/api/health")
         return json({ ok: true, service: "daily-psalmist-api" });
 
@@ -643,4 +699,26 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
       });
       return json({ error: "Service temporarily unavailable.", diagnostic: diagnosticStage + ":" + errorName }, 503);
     }
+}
+
+export async function handleMedia(request: Request, env: Env): Promise<Response> {
+  if (request.method !== "GET" && request.method !== "HEAD") return fail("Method not allowed.", 405);
+  try {
+    const url = new URL(request.url);
+    let key = "";
+    try { key = decodeURIComponent(url.pathname.slice("/media/".length)); } catch { return fail("Image not found.", 404); }
+    const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
+    if (!new RegExp("^articles/" + uuid + "/" + uuid + "\\.(?:jpg|png|webp)$").test(key))
+      return fail("Image not found.", 404);
+    const object = await env.MEDIA.get(key);
+    if (!object) return fail("Image not found.", 404);
+    const headers = new Headers();
+    object.writeHttpMetadata(headers);
+    headers.set("etag", object.httpEtag);
+    headers.set("cache-control", "public, max-age=31536000, immutable");
+    headers.set("x-content-type-options", "nosniff");
+    return new Response(request.method === "HEAD" ? null : object.body, { headers });
+  } catch {
+    return fail("Image is temporarily unavailable.", 503);
+  }
 }

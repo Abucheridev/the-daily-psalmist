@@ -56,3 +56,13 @@ The D1 migration in migrations/0001_initial_schema.sql is the baseline schema. U
 This is not yet a public-ready authentication release. Before launch, add per-IP/per-account rate limiting for registration, login, comments and reports; login abuse monitoring; email verification and recovery; session cleanup; security tests; and audited first-admin provisioning. Review PBKDF2 CPU cost on the Workers runtime. Do not expose public registration/login until these controls and end-to-end tests are complete.
 
 No R2 binding is required. Media uploads and video processing remain deferred until the free-account requirements and pricing are verified. Deployment remains disabled until the user explicitly approves it.
+
+
+## R2 image storage
+
+- Private R2 bucket: daily-psalmist-media
+- Worker binding: MEDIA
+- POST /api/editor/media accepts one JPEG, PNG or WebP image per request; contributors only, maximum 5 MB per image, maximum 30 uploads per account per hour.
+- The Writer's Room can select and upload up to 8 images at once; files upload sequentially and are inserted into the article as Markdown image references.
+- GET /media/{key} and HEAD /media/{key} deliver stored images through the Worker. The R2 bucket is not public.
+- Video file uploads remain disabled; YouTube, Facebook and TikTok embeds are unchanged.

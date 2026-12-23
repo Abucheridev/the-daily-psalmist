@@ -17,6 +17,7 @@ export default defineConfig({
       DB: bindings.d1({
         id: "62b6f303-64c0-4b4e-a960-12af670bf0f2",
       }),
+      MEDIA: bindings.r2({ name: "daily-psalmist-media" }),
       ASSETS: bindings.assets(),
     },
   }),
