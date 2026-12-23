@@ -21,7 +21,7 @@ export default function HomePage() {
         </a>
         <nav aria-label="Main navigation">
           <a href="#sections">Explore</a>
-          <a href="#about">About</a>
+          <a href="/live">Live News</a><a href="#about">About</a>
           <a href="/account">Reader account</a>
         </nav>
       </header>
