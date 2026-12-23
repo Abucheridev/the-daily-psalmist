@@ -33,7 +33,8 @@ function renderStoryBody(body: string) {
     return <p key={index}>{renderInline(line)}</p>;
   });
 }
-\nexport default function StoryPage() {
+
+export default function StoryPage() {
   const params = useParams<{ slug: string }>();
   const [story, setStory] = useState<Story | null>(null);
   const [error, setError] = useState("");
