@@ -72,6 +72,32 @@ async function audit(env: Env, actor: string | null, action: string, type: strin
     "INSERT INTO audit_logs (id, actor_id, action, entity_type, entity_id) VALUES (?, ?, ?, ?, ?)"
   ).bind(crypto.randomUUID(), actor, action, type, entity).run();
 }
+
+async function generateAiText(env: Env, messages: { role: string; content: string }[]): Promise<string> {
+  if (!env.AI) throw new Error("Workers AI binding is unavailable.");
+  let lastError: unknown;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages, max_tokens: 3072 });
+      const candidates = [
+        result?.response,
+        result?.choices?.[0]?.message?.content,
+        result?.output_text,
+        Array.isArray(result?.content)
+          ? result.content.filter((part: any) => part?.type === "text" && typeof part.text === "string").map((part: any) => part.text).join("")
+          : "",
+      ];
+      const answer = candidates.find(value => typeof value === "string" && value.trim().length > 0);
+      if (typeof answer === "string") return answer.trim();
+      lastError = new Error("Workers AI returned an empty text response.");
+    } catch (error) {
+      lastError = error;
+    }
+    if (attempt === 0) await new Promise(resolve => setTimeout(resolve, 250));
+  }
+  console.error("Workers AI text generation failed after retry:", String(lastError).slice(0, 300));
+  throw new Error("The AI service returned an empty response. Please try again with a shorter request.");
+}
 async function issueSession(env: Env, userId: string) {
   const token = randomToken(), tokenHash = await sha256(token);
   const expires = new Date(Date.now() + SESSION_DAYS * 86400000).toISOString();
@@ -313,8 +339,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (action !== "summary" && !question) return fail("Enter a question for the assistant.", 400);
         const context = article ? "\nCURRENT ARTICLE:\nTitle: " + article.title + "\nSummary: " + (article.excerpt || "") + "\nArticle text: " + article.body.slice(0, 12000) : "";
         const task = action === "summary" ? "Summarise the supplied published article in clear, neutral language. Use 3-5 concise bullet points and a one-sentence takeaway." : action === "explain" ? "Explain the supplied article or topic in plain language without changing its meaning." : action === "translate" ? "Translate the supplied article context or question into Kiswahili, preserving names, figures and meaning." : article ? "Answer the reader's question using the supplied article. If the article does not contain the answer, say so; do not invent facts. Keep the response concise." : "Answer the reader's general question using reliable general knowledge. If it asks for current or breaking information that you cannot verify from the context, say so clearly. Do not invent facts. Keep the response concise.";
-        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages: [{ role: "system", content: "You are The Daily Psalmist's reader assistant. Be factual, neutral and concise. Distinguish confirmed facts from uncertainty. Never fabricate sources or details. Write in clean, natural prose. Do not use Markdown heading markers such as # or ##. Use short plain-language headings only when necessary, and use bullet lists sparingly. Avoid decorative asterisks and excessive bold formatting." }, { role: "user", content: task + context + "\n\nReader request: " + question }] });
-        const answer = typeof result?.response === "string" ? result.response : typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "The assistant could not produce a response. Please try again.";
+        let answer: string;
+        try {
+          answer = await generateAiText(env, [{ role: "system", content: "You are The Daily Psalmist's reader assistant. Be factual, neutral and concise. Distinguish confirmed facts from uncertainty. Never fabricate sources or details. Write in clean, natural prose. Do not use Markdown heading markers such as # or ##. Use short plain-language headings only when necessary, and use bullet lists sparingly. Avoid decorative asterisks and excessive bold formatting." }, { role: "user", content: task + context + "\n\nReader request: " + question }]);
+        } catch {
+          return fail("The AI service is temporarily unable to complete this request. Please try again in a moment.", 502);
+        }
         return json({ answer, articleTitle: article?.title || null });
       }
 
@@ -355,8 +385,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const published = action === "research" ? await env.DB.prepare("SELECT title, slug FROM articles WHERE status = 'published' ORDER BY published_at DESC LIMIT 80").all<{ title: string; slug: string }>() : { results: [] as { title: string; slug: string }[] };
         const coverageText = published.results.length ? "\nRECENTLY PUBLISHED BY THE DAILY PSALMIST (compare against these):\n" + published.results.map(item => "- " + item.title + " (/story/" + item.slug + ")").join("\n") : "";
         const sourceText = (sources.length ? "\nWEB SEARCH LEADS (unverified; cite URLs and do not treat as confirmed):\n" + sources.map((item, index) => (index + 1) + ". " + item.title + "\n" + item.description + "\n" + item.url).join("\n\n") : "") + coverageText;
-        const result = await env.AI.run("@cf/zai-org/glm-4.7-flash", { messages: [{ role: "system", content: "You are The Daily Psalmist's senior newsroom assistant. Prioritise accuracy, Kenyan context where relevant, balanced language and ethical journalism. Never fabricate facts, sources, quotes, dates or statistics. Clearly flag claims requiring independent verification. AI output is a draft for a human journalist, never publish automatically. Format cleanly for a professional newsroom: use natural paragraphs, concise plain-text section headings without # symbols, and bullet lists only where they improve clarity. Avoid decorative asterisks, repeated bold markers and unnecessary Markdown." }, { role: "user", content: tasks[action] + "\n\nTopic/request: " + prompt + "\nHeadline: " + title + "\nArticle material: " + content + sourceText }] });
-        const answer = typeof result?.response === "string" ? result.response : typeof result?.choices?.[0]?.message?.content === "string" ? result.choices[0].message.content : "The assistant could not produce a response. Please try again.";
+        let answer: string;
+        try {
+          answer = await generateAiText(env, [{ role: "system", content: "You are The Daily Psalmist's senior newsroom assistant. Prioritise accuracy, Kenyan context where relevant, balanced language and ethical journalism. Never fabricate facts, sources, quotes, dates or statistics. Clearly flag claims requiring independent verification. AI output is a draft for a human journalist, never publish automatically. Format cleanly for a professional newsroom: use natural paragraphs, concise plain-text section headings without # symbols, and bullet lists only where they improve clarity. Avoid decorative asterisks, repeated bold markers and unnecessary Markdown." }, { role: "user", content: tasks[action] + "\n\nTopic/request: " + prompt + "\nHeadline: " + title + "\nArticle material: " + content + sourceText }]);
+        } catch {
+          return fail("The AI service is temporarily unable to complete this request. Please try again in a moment.", 502);
+        }
         await audit(env, user.id, "ai_newsroom_used", "ai", action);
         return json({ answer, sources });
       }
