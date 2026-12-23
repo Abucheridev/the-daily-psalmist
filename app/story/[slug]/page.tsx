@@ -17,7 +17,12 @@ type Story = {
 function renderInline(text: string) {
   return text.split(/(!?\[[^\]]*\]\(https?:\/\/[^)\s]+\)|\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
     const image = part.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
-    if (image) return <img key={index} src={image[2]} alt={image[1]} loading="lazy" />;
+    if (image) {
+      let isUploadedVideo = false;
+      try { isUploadedVideo = new URL(image[2]).pathname.toLowerCase().endsWith(".mp4"); } catch {}
+      if (isUploadedVideo) return <div className="story-video-embed story-uploaded-video" key={index}><video src={image[2]} controls playsInline preload="metadata" aria-label={image[1] || "Story video"} /></div>;
+      return <img key={index} src={image[2]} alt={image[1]} loading="lazy" />;
+    };
     const link = part.match(/^\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
     if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;

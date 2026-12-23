@@ -31,8 +31,14 @@ export default function StudioPage() {
   const [focusMode, setFocusMode] = useState(false);
   const [uploadingImages, setUploadingImages] = useState(false);
   const [uploadProgress, setUploadProgress] = useState("");
+  const [selectedVideo, setSelectedVideo] = useState<File | null>(null);
+  const [videoPreviewUrl, setVideoPreviewUrl] = useState("");
+  const [videoDuration, setVideoDuration] = useState<number | null>(null);
+  const [uploadingVideo, setUploadingVideo] = useState(false);
+  const [mediaUsage, setMediaUsage] = useState<{bytes:number;objects:number;allowanceBytes:number;percent:number;warning:boolean} | null>(null);
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const videoInputRef = useRef<HTMLInputElement>(null);
 
   async function load() {
     setBusy(true);
@@ -57,6 +63,15 @@ export default function StudioPage() {
     finally { setBusy(false); }
   }
   useEffect(() => { void load(); }, []);
+  useEffect(() => {
+    if (user?.role !== "admin") return;
+    let active = true;
+    const refresh = async () => { try { const response = await fetch("/api/admin/media-usage", { credentials: "same-origin" }); if (response.ok) { const data = await response.json() as {bytes:number;objects:number;allowanceBytes:number;percent:number;warning:boolean}; if (active) setMediaUsage(data); } } catch {} };
+    void refresh();
+    const timer = window.setInterval(refresh, 60000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [user?.role]);
+  useEffect(() => () => { if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl); }, [videoPreviewUrl]);
 
   function formatText(before: string, after = before) {
     const editor = editorRef.current;
@@ -156,6 +171,30 @@ export default function StudioPage() {
       setUploadProgress("");
       if (imageInputRef.current) imageInputRef.current.value = "";
     }
+  }
+
+  function selectVideo(file: File | null) {
+    if (!file) return;
+    if (file.type !== "video/mp4") { setMessage("Choose an MP4 video."); return; }
+    if (file.size > 10 * 1024 * 1024) { setMessage("The video exceeds the 10 MB limit."); return; }
+    setSelectedVideo(file); setVideoDuration(null); setVideoPreviewUrl(URL.createObjectURL(file)); setMessage("Preview the video below. It must be 90 seconds or shorter before upload.");
+  }
+
+  async function uploadVideo() {
+    if (!selectedVideo || videoDuration === null) { setMessage("Wait for the video preview to load before uploading."); return; }
+    if (!Number.isFinite(videoDuration) || videoDuration <= 0 || videoDuration > 90) { setMessage("Videos must be 90 seconds or shorter."); return; }
+    if (selectedVideo.size > 10 * 1024 * 1024) { setMessage("The video exceeds the 10 MB limit."); return; }
+    setUploadingVideo(true); setUploadProgress("Uploading video…"); setMessage("");
+    try {
+      const response = await fetch("/api/editor/video", { method: "POST", credentials: "same-origin", headers: { "content-type": "video/mp4" }, body: selectedVideo });
+      const result: any = await response.json();
+      if (!response.ok) throw new Error(result.error || "Video upload failed.");
+      insertAtCursor("\n\n![" + selectedVideo.name.replace(/\.[^.]+$/, "").replace(/[-_\[\]()]+/g, " ") + "](" + result.url + ")\n\n");
+      setMessage("Video uploaded and inserted. It will appear in the published story.");
+      setSelectedVideo(null); setVideoDuration(null); setVideoPreviewUrl("");
+      if (user?.role === "admin") { const usage = await fetch("/api/admin/media-usage", { credentials: "same-origin" }); if (usage.ok) setMediaUsage(await usage.json()); }
+    } catch (error) { setMessage(error instanceof Error ? error.message : "Video upload failed."); }
+    finally { setUploadingVideo(false); setUploadProgress(""); if (videoInputRef.current) videoInputRef.current.value = ""; }
   }
 
   function insertVideo(provider: "youtube" | "facebook" | "tiktok") {
@@ -277,6 +316,7 @@ export default function StudioPage() {
         <a className="brand" href="/"><BrandLogo /></a>
         <div className="studio-user"><span>{user?.fullName} · {user?.role === "author" ? "Writer/Editor" : user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
+      {user?.role === "admin" && <section className="studio-panel media-usage-panel"><div className="article-panel-heading"><div><p className="eyebrow">CLOUDFLARE R2</p><h2>Media storage</h2></div><span className="article-count">{mediaUsage ? mediaUsage.objects + " files" : "Loading…"}</span></div>{mediaUsage ? <><div className="media-usage-track"><span style={{ width: mediaUsage.percent + "%" }} /></div><p>{(mediaUsage.bytes / 1_000_000_000).toFixed(3)} GB currently stored (free tier reference: 10 GB-month; {mediaUsage.percent.toFixed(1)}%).</p>{mediaUsage.warning && <p className="media-usage-warning" role="alert">Storage is approaching 9 GB. Review and remove unused media before uploading more.</p>}</> : <p>Storage usage could not be loaded yet.</p>}</section>}
       <div className="studio-content studio-word-content">
         <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Writer's room</h1><p>A focused writing space for stories that deserve more than a headline.</p></div><span className="role-pill">{user?.role === "author" ? "Writer/Editor" : user?.role}</span></div>
         {message && <p className="studio-message" role="status">{message}</p>}
@@ -313,7 +353,9 @@ export default function StudioPage() {
                   <button type="button" onClick={insertLink}>↗ Link</button>
                   <button type="button" onClick={insertImage}>▧ Image URL</button>
                   <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={event => { void uploadImages(event.target.files); }} />
-                  <button type="button" disabled={uploadingImages} onClick={() => imageInputRef.current?.click()}>{uploadingImages ? "Uploading…" : "▧ Upload images"}</button>
+                  <button type="button" disabled={uploadingImages || uploadingVideo} onClick={() => imageInputRef.current?.click()}>{uploadingImages ? "Uploading…" : "▧ Upload images"}</button>
+                  <input ref={videoInputRef} type="file" accept="video/mp4,.mp4" hidden onChange={event => selectVideo(event.target.files?.[0] || null)} />
+                  <button type="button" disabled={uploadingVideo || uploadingImages} onClick={() => videoInputRef.current?.click()}>▶ Upload MP4 video</button>
                   <button type="button" onClick={() => insertVideo("youtube")}>▶ YouTube</button>
                   <button type="button" onClick={() => insertVideo("facebook")}>f Facebook</button>
                   <button type="button" onClick={() => insertVideo("tiktok")}>♪ TikTok</button>
@@ -323,7 +365,8 @@ export default function StudioPage() {
                   <button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button>
                 </div>
                 {uploadProgress && <p className="word-upload-status" role="status">{uploadProgress}</p>}
-                <p>Upload up to 8 JPEG, PNG or WebP images at a time (5 MB each). Images are stored privately and inserted into your story. Public videos remain hosted by YouTube, Facebook or TikTok; video file uploads are not supported.</p>
+                {videoPreviewUrl && selectedVideo && <div className="video-upload-preview"><video src={videoPreviewUrl} controls playsInline preload="metadata" onLoadedMetadata={event => { const duration = event.currentTarget.duration; setVideoDuration(duration); if (duration > 90) setMessage("This video is " + Math.ceil(duration) + " seconds. The maximum is 90 seconds."); }} /><p>{selectedVideo.name} · {(selectedVideo.size / (1024 * 1024)).toFixed(2)} MB · {videoDuration === null ? "Checking duration…" : Math.ceil(videoDuration) + " seconds"}</p><div><button type="button" disabled={uploadingVideo || videoDuration === null || !Number.isFinite(videoDuration) || videoDuration <= 0 || videoDuration > 90} onClick={() => void uploadVideo()}>{uploadingVideo ? "Uploading…" : "Upload and insert video"}</button><button type="button" disabled={uploadingVideo} onClick={() => { setSelectedVideo(null); setVideoDuration(null); setVideoPreviewUrl(""); }}>Remove</button></div></div>}
+                <p>Images: up to 8 at a time, 5 MB each. Direct video: MP4 only, maximum 10 MB and 90 seconds. Preview each video before uploading. YouTube, Facebook and TikTok embeds remain available.</p>
               </div>}
               {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
