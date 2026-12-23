@@ -507,7 +507,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         }
         if (body.status !== undefined) {
           const allowed = user.role === "admin" || user.role === "editor"
-            ? ["draft","review","published","archived"] : ["draft","published","archived"];
+            ? ["draft","review","published","archived"] : ["draft","review","published","archived"];
           if (typeof body.status !== "string" || !allowed.includes(body.status))
             return fail("You are not allowed to set that publication status.", 403);
           fields.push("status = ?"); values.push(body.status);
