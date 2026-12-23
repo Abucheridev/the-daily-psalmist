@@ -350,3 +350,7 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
  .word-actions { align-items:stretch;flex-direction:column; }
  .word-actions .account-submit { width:100%; }
 }
+
+.story-body h2 { margin:38px 0 16px;color:var(--ink);font:500 30px/1.2 var(--serif); }
+.story-body blockquote { margin:28px 0;padding:8px 22px;border-left:3px solid var(--green);color:#58685d;font:italic 20px/1.7 var(--serif); }
+.story-list-item { padding-left:8px; }
