@@ -36,23 +36,27 @@ function inlineMarkdown(source: string): string {
 
 function markdownToHtml(markdown: string): string {
   if (!markdown) return "<p></p>";
-  const html = markdown.split(/\n{2,}/).map(block => {
-    const line = block.trim();
-    if (!line) return "";
+  const lines = markdown.replace(/\r\n?/g, "\n").split("\n");
+  const output: string[] = [];
+  let paragraph: string[] = [];
+  const flushParagraph = () => {
+    if (paragraph.length) { output.push("<p>" + paragraph.map(inlineMarkdown).join("<br />") + "</p>"); paragraph = []; }
+  };
+  for (let i = 0; i < lines.length;) {
+    const line = lines[i].trim();
+    if (!line) { flushParagraph(); i++; continue; }
     const embed = line.match(/^@\[(youtube|facebook|tiktok)\]\((https:\/\/[^\s)]+)\)$/i);
-    if (embed) return `<p data-dps-embed="${embed[1].toLowerCase()}" data-url="${escapeAttr(embed[2])}" class="dps-embed-placeholder">${embed[1].toUpperCase()} video embed · ${escapeHtml(embed[2])}</p>`;
-    if (line === "---") return "<hr />";
-    if (line.startsWith("## ")) return `<h2>${inlineMarkdown(line.slice(3))}</h2>`;
-    if (line.startsWith("> ")) return `<blockquote><p>${inlineMarkdown(line.slice(2))}</p></blockquote>`;
-    const lines = line.split("\n");
-    if (lines.every(row => row.startsWith("- ") || row.startsWith("• "))) return `<ul>${lines.map(row => `<li><p>${inlineMarkdown(row.slice(2))}</p></li>`).join("")}</ul>`;
-    if (lines.every(row => /^\d+\. /.test(row))) return `<ol>${lines.map(row => `<li><p>${inlineMarkdown(row.replace(/^\d+\. /, ""))}</p></li>`).join("")}</ol>`;
-    if (line.startsWith("|")) {
-      const rows = lines.filter(row => row.trim().startsWith("|")).map(row => row.split("|").slice(1, -1).map(cell => cell.trim())).filter(row => !row.every(cell => /^:?-{3,}:?$/.test(cell)));
-      if (rows.length) return `<table><tbody>${rows.map((row, i) => `<tr>${row.map(cell => i === 0 ? `<th><p>${inlineMarkdown(cell)}</p></th>` : `<td><p>${inlineMarkdown(cell)}</p></td>`).join("")}</tr>`).join("")}</tbody></table>`;
-    }
-    return `<p>${inlineMarkdown(line).replace(/\n/g, "<br />")}</p>`;
-  }).join("");
+    if (embed) { flushParagraph(); output.push("<p data-dps-embed=\"" + embed[1].toLowerCase() + "\" data-url=\"" + escapeAttr(embed[2]) + "\" class=\"dps-embed-placeholder\">" + embed[1].toUpperCase() + " video embed ? " + escapeHtml(embed[2]) + "</p>"); i++; continue; }
+    if (line === "---") { flushParagraph(); output.push("<hr />"); i++; continue; }
+    if (/^#{1,3}\s+/.test(line)) { flushParagraph(); output.push("<h2>" + inlineMarkdown(line.replace(/^#{1,3}\s+/, "")) + "</h2>"); i++; continue; }
+    if (/^>\s?/.test(line)) { flushParagraph(); const quote: string[] = []; while (i < lines.length && /^>\s?/.test(lines[i].trim())) { quote.push(inlineMarkdown(lines[i].trim().replace(/^>\s?/, ""))); i++; } output.push("<blockquote><p>" + quote.join("<br />") + "</p></blockquote>"); continue; }
+    if (/^[-*+]\s+/.test(line)) { flushParagraph(); const items: string[] = []; while (i < lines.length && /^\s*[-*+]\s+/.test(lines[i])) { items.push("<li><p>" + inlineMarkdown(lines[i].trim().replace(/^[-*+]\s+/, "")) + "</p></li>"); i++; } output.push("<ul>" + items.join("") + "</ul>"); continue; }
+    if (/^\d+\.\s+/.test(line)) { flushParagraph(); const items: string[] = []; while (i < lines.length && /^\s*\d+\.\s+/.test(lines[i])) { items.push("<li><p>" + inlineMarkdown(lines[i].trim().replace(/^\d+\.\s+/, "")) + "</p></li>"); i++; } output.push("<ol>" + items.join("") + "</ol>"); continue; }
+    if (line.startsWith("|")) { flushParagraph(); const rows: string[][] = []; while (i < lines.length && lines[i].trim().startsWith("|")) { const cells = lines[i].trim().split("|").slice(1, -1).map(cell => cell.trim()); if (!cells.every(cell => /^:?-{3,}:?$/.test(cell))) rows.push(cells); i++; } if (rows.length) output.push("<table><tbody>" + rows.map((row, index) => "<tr>" + row.map(cell => index === 0 ? "<th><p>" + inlineMarkdown(cell) + "</p></th>" : "<td><p>" + inlineMarkdown(cell) + "</p></td>").join("") + "</tr>").join("") + "</tbody></table>"); continue; }
+    paragraph.push(line); i++;
+  }
+  flushParagraph();
+  const html = output.join("");
   return html.replace(/<img src="([^"]+\.mp4(?:[?#][^"]*)?)" alt="([^"]*)" data-dps-image="true" \/>/gi, (_match, src, alt) => '<video src="' + src + '" controls playsinline preload="metadata" data-dps-video="true" aria-label="' + alt + '"></video>');
 }
 
@@ -100,17 +104,17 @@ function formatMarkdownBlock(root: HTMLElement): boolean {
   const range = selection.getRangeAt(0);
   if (!root.contains(range.startContainer)) return false;
   let block: Node | null = range.startContainer;
-  while (block && block.parentNode !== root && block.parentNode !== null) block = block.parentNode;
-  if (!(block instanceof HTMLElement)) return false;
+  while (block?.parentNode && block.parentNode !== root) block = block.parentNode;
+  if (!block || block.parentNode !== root) return false;
   const raw = block.textContent || "";
   const text = raw.trim();
   if (!text) return false;
   const isMarkdown = /^\*\*(.+)\*\*$/.test(text) || /^\*(.+)\*$/.test(text) || /^\+\+(.+)\+\+$/.test(text) || /^~~(.+)~~$/.test(text) || /^##\s+/.test(text) || /^>\s+/.test(text) || /^-\s+/.test(text) || /^\d+\.\s+/.test(text) || /^---$/.test(text);
   if (!isMarkdown) return false;
   const fragment = range.createContextualFragment(markdownToHtml(text));
-  const replacement = fragment.firstElementChild;
-  if (!replacement) return false;
-  block.replaceWith(fragment);
+  const replacement = fragment.lastChild;
+  if (!replacement || !block.parentNode) return false;
+  block.parentNode.replaceChild(fragment, block);
   const selectionRange = document.createRange();
   selectionRange.selectNodeContents(replacement);
   selectionRange.collapse(false);
@@ -213,7 +217,7 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(function RichText
     role="textbox"
     aria-multiline="true"
     aria-label="Story body"
-    data-placeholder="Begin your story here…\n\nWrite clearly. Verify facts. Give readers the context they need."
+    data-placeholder="Begin your story hereâ€¦\n\nWrite clearly. Verify facts. Give readers the context they need."
     style={{ lineHeight: Number(lineSpacing), textAlign: textAlign as "left" | "center" | "justify" }}
     onInput={emitChange}
     onPaste={event => {
