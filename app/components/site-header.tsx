@@ -22,6 +22,7 @@ export default function SiteHeader() {
   }, []);
 
   return (
+    <>
     <header className="editorial-header">
       <a className="editorial-header-brand" href="/" aria-label="The Daily Psalmist home"><BrandLogo /></a>
       <button className="editorial-menu-toggle" type="button" aria-expanded={menuOpen} aria-controls="editorial-navigation" onClick={() => setMenuOpen(value => !value)}>
@@ -42,7 +43,8 @@ export default function SiteHeader() {
         <a className={linkClass("/about")} href="/about" onClick={() => setMenuOpen(false)}>About</a>
         <a className={"editorial-account-link" + (active("/account") ? " active" : "")} href="/account" onClick={() => setMenuOpen(false)}>Account</a>
       </nav>
-      <ReaderAiAssistant />
     </header>
+    <ReaderAiAssistant />
+    </>
   );
 }
