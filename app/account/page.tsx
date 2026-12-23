@@ -4,10 +4,12 @@ import { FormEvent, useEffect, useState } from "react";
 import BrandLogo from "../components/brand-logo";
 
 type Mode = "login" | "register";
+type AccountType = "reader" | "writer";
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 
 export default function AccountPage() {
   const [mode, setMode] = useState<Mode>("login");
+  const [accountType, setAccountType] = useState<AccountType>("reader");
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [sessionUser, setSessionUser] = useState<User | null>(null);
@@ -53,6 +55,7 @@ export default function AccountPage() {
       email: String(data.get("email") || ""),
       password: String(data.get("password") || ""),
       preferredLanguage: String(data.get("language") || "en"),
+      accountType: String(data.get("accountType") || accountType),
     } : {
       login: String(data.get("login") || ""),
       password: String(data.get("password") || ""),
@@ -90,10 +93,10 @@ export default function AccountPage() {
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <BrandLogo className="account-brand-lockup" />
-        <p className="eyebrow">READER ACCOUNT</p>
+        <p className="eyebrow">{["author", "editor", "admin"].includes(sessionUser.role) ? "WRITER / EDITOR ACCOUNT" : "READER ACCOUNT"}</p>
         <h1>Good to see you, {sessionUser.fullName.split(" ")[0]}.</h1>
-        <p className="account-intro">You are signed in as <strong>@{sessionUser.username}</strong>. Your reader account is active.</p>
-        <a className="account-dashboard-link" href="/">Explore the latest stories</a>
+        <p className="account-intro">You are signed in as <strong>@{sessionUser.username}</strong>. {["author", "editor", "admin"].includes(sessionUser.role) ? "Your contributor account is active." : "Your reader account is active."}</p>
+        {["author", "editor", "admin"].includes(sessionUser.role) ? <a className="account-dashboard-link" href="/studio">Open the editorial workspace</a> : <a className="account-dashboard-link" href="/">Explore the latest stories</a>}
         <button className="account-signout" type="button" onClick={signOut}>Sign out</button>
       </section>
     </main>
@@ -104,19 +107,22 @@ export default function AccountPage() {
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <BrandLogo className="account-brand-lockup" />
-        <p className="eyebrow">YOUR READER COMMUNITY</p>
-        <h1>{verificationEmail ? "Check your inbox." : mode === "login" ? "Welcome back." : "Join the conversation."}</h1>
+        <p className="eyebrow">THE DAILY PSALMIST COMMUNITY</p>
+        <h1>{verificationEmail ? "Check your inbox." : mode === "login" ? "Welcome back." : accountType === "writer" ? "Join the newsroom." : "Join the conversation."}</h1>
         <p className="account-intro">{verificationEmail
-          ? `A verification link has been requested for ${verificationEmail}. Open the email to activate your reader account.`
+          ? `A verification link has been requested for ${verificationEmail}. Open the email to activate your ${accountType === "writer" ? "Writer/Editor" : "Reader"} account.`
           : mode === "login"
-            ? "Sign in to continue reading, save stories and take part in thoughtful conversations."
-            : "Create a reader account to save stories and join conversations. New registrations are reader accounts only."}</p>
+            ? "Sign in to continue reading, save stories or work on your articles."
+            : accountType === "writer"
+              ? "Create a Writer/Editor account to start writing, editing and publishing your own stories. No application or manual approval is required."
+              : "Create a reader account to save stories and join conversations."}</p>
         {!verificationEmail && !resendMode && <div className="account-tabs" role="tablist" aria-label="Account access">
           <button type="button" className={mode === "login" ? "active" : ""} onClick={() => { setMode("login"); setMessage(""); }}>Sign in</button>
           <button type="button" className={mode === "register" ? "active" : ""} onClick={() => { setMode("register"); setMessage(""); }}>Create account</button>
         </div>}
         {!verificationEmail && !resendMode && <form className="account-form" onSubmit={submit}>
           {mode === "register" ? <>
+            <label>Account type<select name="accountType" value={accountType} onChange={event => setAccountType(event.target.value as AccountType)}><option value="reader">Reader — read, save and comment</option><option value="writer">Writer / Editor — write and publish stories</option></select></label>
             <label>Full name<input name="fullName" autoComplete="name" required minLength={2} maxLength={100} /></label>
             <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="e.g. reader_ke" /></label>
             <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
@@ -124,7 +130,7 @@ export default function AccountPage() {
           </> : <label>Username or email<input name="login" autoComplete="username" required /></label>}
           <label>Password<div className="password-field"><input name="password" type={showPassword ? "text" : "password"} autoComplete={mode === "login" ? "current-password" : "new-password"} required minLength={12} maxLength={128} /><button className="password-toggle" type="button" onClick={() => setShowPassword(value => !value)} aria-label={showPassword ? "Hide password" : "Show password"} aria-pressed={showPassword}>{showPassword ? "Hide" : "Show"}</button></div>{mode === "register" && <span className="field-hint">Use at least 12 characters.</span>}</label>
           {message && <p className="form-message" role="alert">{message}</p>}
-          <button className="account-submit" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : "Create reader account"}</button>
+          <button className="account-submit" type="submit" disabled={busy}>{busy ? "Please wait..." : mode === "login" ? "Sign in" : accountType === "writer" ? "Create Writer/Editor account" : "Create reader account"}</button>
         </form>}
         {verificationEmail && <>
           {message && <p className="form-message" role="status">{message}</p>}
