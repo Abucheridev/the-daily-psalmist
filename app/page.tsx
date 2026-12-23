@@ -1,5 +1,6 @@
 import LatestStories from "./components/latest-stories";
 import AdSlot from "./components/ad-slot";
+import BrandLogo from "./components/brand-logo";
 
 const sections = [
   { name: "Kenya", detail: "News and developments across the country" },
@@ -16,11 +17,7 @@ export default function HomePage() {
     <main>
       <header className="site-header">
         <a className="brand" href="/" aria-label="The Daily Psalmist home">
-          <span className="brand-mark">DP</span>
-          <span>
-            <strong>The Daily Psalmist</strong>
-            <small>STORIES BEYOND HEADLINES</small>
-          </span>
+          <BrandLogo />
         </a>
         <nav aria-label="Main navigation">
           <a href="#sections">Explore</a>
@@ -76,7 +73,7 @@ export default function HomePage() {
       </section>
 
       <footer className="site-footer">
-        <a className="footer-brand" href="/">The Daily Psalmist</a>
+        <a className="footer-brand" href="/"><BrandLogo /></a>
         <span>Stories Beyond Headlines</span>
         <span>© {new Date().getFullYear()} The Daily Psalmist</span>
       </footer>

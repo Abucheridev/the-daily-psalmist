@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import BrandLogo from "../components/brand-logo";
 
 type Mode = "login" | "register";
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
@@ -88,7 +89,7 @@ export default function AccountPage() {
     <main className="account-shell">
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
-        <div className="account-brand-mark">DP</div>
+        <BrandLogo className="account-brand-lockup" />
         <p className="eyebrow">READER ACCOUNT</p>
         <h1>Good to see you, {sessionUser.fullName.split(" ")[0]}.</h1>
         <p className="account-intro">You are signed in as <strong>@{sessionUser.username}</strong>. Your reader account is active.</p>
@@ -102,7 +103,7 @@ export default function AccountPage() {
     <main className="account-shell">
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
-        <div className="account-brand-mark">DP</div>
+        <BrandLogo className="account-brand-lockup" />
         <p className="eyebrow">YOUR READER COMMUNITY</p>
         <h1>{verificationEmail ? "Check your inbox." : mode === "login" ? "Welcome back." : "Join the conversation."}</h1>
         <p className="account-intro">{verificationEmail

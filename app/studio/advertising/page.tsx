@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
+import BrandLogo from "../../components/brand-logo";
 
 type Campaign = {
   id: string; advertiser_name: string; contact_email: string; headline: string;
@@ -97,7 +98,7 @@ export default function AdvertisingPage() {
   return (
     <main className="studio-shell">
       <header className="studio-header">
-        <a className="brand" href="/"><span className="brand-mark">DP</span><span><strong>The Daily Psalmist</strong><small>ADVERTISING MANAGER</small></span></a>
+        <a className="brand" href="/"><BrandLogo /></a>
         <div className="studio-user"><a href="/studio">Editorial studio</a><a href="/">View site</a></div>
       </header>
       <div className="studio-content">

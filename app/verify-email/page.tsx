@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import BrandLogo from "../components/brand-logo";
 
 export default function VerifyEmailPage() {
   const [message, setMessage] = useState("Verifying your email address...");
@@ -26,7 +27,7 @@ export default function VerifyEmailPage() {
     <main className="account-shell">
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
-        <div className="account-brand-mark">DP</div>
+        <BrandLogo className="account-brand-lockup" />
         <p className="eyebrow">EMAIL VERIFICATION</p>
         <h1>{success ? "You're verified." : "Confirming your email."}</h1>
         <p className="account-intro" role="status">{message}</p>
