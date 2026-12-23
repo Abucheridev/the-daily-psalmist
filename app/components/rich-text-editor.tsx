@@ -94,6 +94,31 @@ function nodeToMarkdown(node: Node): string {
   return children();
 }
 
+function formatMarkdownBlock(root: HTMLElement): boolean {
+  const selection = window.getSelection();
+  if (!selection?.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.startContainer)) return false;
+  let block: Node | null = range.startContainer;
+  while (block && block.parentNode !== root && block.parentNode !== null) block = block.parentNode;
+  if (!(block instanceof HTMLElement)) return false;
+  const raw = block.textContent || "";
+  const text = raw.trim();
+  if (!text) return false;
+  const isMarkdown = /^\*\*(.+)\*\*$/.test(text) || /^\*(.+)\*$/.test(text) || /^\+\+(.+)\+\+$/.test(text) || /^~~(.+)~~$/.test(text) || /^##\s+/.test(text) || /^>\s+/.test(text) || /^-\s+/.test(text) || /^\d+\.\s+/.test(text) || /^---$/.test(text);
+  if (!isMarkdown) return false;
+  const fragment = range.createContextualFragment(markdownToHtml(text));
+  const replacement = fragment.firstElementChild;
+  if (!replacement) return false;
+  block.replaceWith(fragment);
+  const selectionRange = document.createRange();
+  selectionRange.selectNodeContents(replacement);
+  selectionRange.collapse(false);
+  selection.removeAllRanges();
+  selection.addRange(selectionRange);
+  return true;
+}
+
 function htmlToMarkdown(element: HTMLElement): string {
   return Array.from(element.childNodes).map(nodeToMarkdown).join("").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
 }
@@ -191,6 +216,31 @@ const RichTextEditor = forwardRef<RichTextEditorHandle, Props>(function RichText
     data-placeholder="Begin your story here…\n\nWrite clearly. Verify facts. Give readers the context they need."
     style={{ lineHeight: Number(lineSpacing), textAlign: textAlign as "left" | "center" | "justify" }}
     onInput={emitChange}
+    onPaste={event => {
+      const pasted = event.clipboardData.getData("text/plain");
+      if (!pasted || !/(\*\*|\*|\+\+|~~|^##\s|^>\s|^-\s|^\d+\.\s|^\|)/m.test(pasted)) return;
+      event.preventDefault();
+      const selection = window.getSelection();
+      if (!selection) return;
+      const range = selection.rangeCount ? selection.getRangeAt(0) : document.createRange();
+      if (!selection.rangeCount) { range.selectNodeContents(rootRef.current!); range.collapse(false); }
+      range.deleteContents();
+      const fragment = range.createContextualFragment(markdownToHtml(pasted));
+      const last = fragment.lastChild;
+      range.insertNode(fragment);
+      if (last) { range.setStartAfter(last); range.collapse(true); selection.removeAllRanges(); selection.addRange(range); }
+      savedRangeRef.current = range.cloneRange();
+      emitChange();
+    }}
+    onKeyDown={event => {
+      if (event.key === "Enter" && formatMarkdownBlock(rootRef.current!)) { event.preventDefault(); emitChange(); }
+      if ((event.ctrlKey || event.metaKey) && !event.shiftKey) {
+        const key = event.key.toLowerCase();
+        const command = key === "b" ? "bold" : key === "i" ? "italic" : key === "u" ? "underline" : key === "z" ? "undo" : null;
+        if (command) { event.preventDefault(); document.execCommand(command, false); emitChange(); }
+      }
+      if ((event.ctrlKey || event.metaKey) && event.shiftKey && event.key.toLowerCase() === "z") { event.preventDefault(); document.execCommand("redo", false); emitChange(); }
+    }}
     onKeyUp={() => { const selection = window.getSelection(); if (selection?.rangeCount) savedRangeRef.current = selection.getRangeAt(0).cloneRange(); }}
     onMouseUp={() => { const selection = window.getSelection(); if (selection?.rangeCount) savedRangeRef.current = selection.getRangeAt(0).cloneRange(); }}
     onBlur={() => { const selection = window.getSelection(); if (selection?.rangeCount && rootRef.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) savedRangeRef.current = selection.getRangeAt(0).cloneRange(); }}
