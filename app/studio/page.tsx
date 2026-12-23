@@ -142,10 +142,10 @@ export default function StudioPage() {
     <main className="studio-shell">
       <header className="studio-header">
         <a className="brand" href="/"><BrandLogo /></a>
-        <div className="studio-user"><span>{user?.fullName} · {user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
+        <div className="studio-user"><span>{user?.fullName} · {user?.role === "author" ? "Writer/Editor" : user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
       <div className="studio-content studio-word-content">
-        <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Writer's room</h1><p>A focused writing space for stories that deserve more than a headline.</p></div><span className="role-pill">{user?.role}</span></div>
+        <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Writer's room</h1><p>A focused writing space for stories that deserve more than a headline.</p></div><span className="role-pill">{user?.role === "author" ? "Writer/Editor" : user?.role}</span></div>
         {message && <p className="studio-message" role="status">{message}</p>}
         <div className="word-workspace">
           <section className="word-document-panel">
@@ -189,19 +189,19 @@ export default function StudioPage() {
                 </div>
               </div>
               <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>
-              <div className="word-actions"><p>Every new story is saved as a draft. Only editors and administrators can publish.</p><button className="account-submit" disabled={saving}>{saving ? "Saving document…" : "Save draft"}</button></div>
+              <div className="word-actions"><p>Save a draft at any time, then publish your own story directly when it is ready.</p><button className="account-submit" disabled={saving}>{saving ? "Saving document…" : "Save draft"}</button></div>
             </form>
           </section>
           <aside className="word-side-panel">
             <section className="studio-panel"><p className="eyebrow">WRITING GUIDE</p><h2>Before you publish</h2><ul><li>Verify names, dates and figures.</li><li>Separate confirmed facts from claims.</li><li>Include useful context and relevant sources.</li><li>Use a clear headline and concise opening.</li></ul></section>
             <section className="studio-panel"><p className="eyebrow">YOUR STORIES</p><h2>Stories in progress</h2><div className="article-filters">{["all","draft","review","published","archived"].map(status => <button key={status} type="button" className={selected === status ? "active" : ""} onClick={() => setSelected(status)}>{status === "all" ? "All" : status}</button>)}</div>
               <span className="article-count">{articles.length} stories</span>
-              {visibleArticles.length === 0 ? <div className="empty-articles"><strong>No stories here yet</strong><p>Your drafts and submitted stories will appear here.</p></div> : <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user?.role === "author" && article.status === "draft" && <button type="button" onClick={() => updateStatus(article.id, "review")}>Submit for review</button>}{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}</div></article>)}</div>}
+              {visibleArticles.length === 0 ? <div className="empty-articles"><strong>No stories here yet</strong><p>Your drafts and submitted stories will appear here.</p></div> : <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user?.role === "author" && ["draft","review"].includes(article.status) && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}{user?.role === "author" && article.status === "published" && <button type="button" onClick={() => updateStatus(article.id, "draft")}>Unpublish</button>}{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}</div></article>)}</div>}
             </section>
           </aside>
         </div>
         {user && ["admin","editor"].includes(user.role) && <section className="studio-panel moderation-panel"><div className="article-panel-heading"><div><p className="eyebrow">COMMUNITY SAFETY</p><h2>Comment reports</h2></div><span className="article-count">{reports.length} open</span></div>{reports.length === 0 ? <p className="comments-empty">No open reports.</p> : <div className="report-list">{reports.map(report => <article className="report-row" key={report.id}><div><p className="report-context">{report.article_title} · Reported by {report.reporter_name}</p><p className="report-comment">“{report.comment_body}”</p><p className="report-reason">Reason: {report.reason}{report.details ? " · " + report.details : ""}</p></div><div className="article-actions"><button type="button" onClick={() => resolveReport(report, "dismiss")}>Dismiss</button><button type="button" onClick={() => resolveReport(report, "hide")}>Hide comment</button></div></article>)}</div>}</section>}
-        <p className="studio-security">Your author permissions are enforced by the Cloudflare API. Stories remain drafts until submitted for editorial review.</p>
+        <p className="studio-security">Writer/Editor permissions are enforced by the Cloudflare API. Contributors can publish and manage their own stories; administrator access remains restricted.</p>
       </div>
     </main>
   );

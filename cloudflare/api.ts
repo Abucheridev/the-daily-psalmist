@@ -105,7 +105,7 @@ async function sendVerificationEmail(env: Env, request: Request, email: string, 
   const origin = (env.APP_URL || new URL(request.url).origin).replace(/\/+$/, "");
   const link = origin + '/verify-email?token=' + encodeURIComponent(token);
   const safeName = fullName.replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c] || c));
-  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;line-height:1.6"><h1>Verify your email</h1><p>Hello ' + safeName + ',</p><p>Thanks for joining The Daily Psalmist. Confirm your email address to activate your reader account.</p><p><a href="' + link + '">Verify email address</a></p><p>This link expires in 24 hours and can only be used once. If you did not create this account, ignore this message.</p><p>The Daily Psalmist - Stories Beyond Headlines</p></div>';
+  const html = '<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;line-height:1.6"><h1>Verify your email</h1><p>Hello ' + safeName + ',</p><p>Thanks for joining The Daily Psalmist. Confirm your email address to activate your account.</p><p><a href="' + link + '">Verify email address</a></p><p>This link expires in 24 hours and can only be used once. If you did not create this account, ignore this message.</p><p>The Daily Psalmist - Stories Beyond Headlines</p></div>';
   try {
     const response = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { authorization: 'Bearer ' + env.RESEND_API_KEY, 'content-type': 'application/json' }, body: JSON.stringify({ from: env.EMAIL_FROM, to: [email], subject: 'Verify your email - The Daily Psalmist', html, text: 'Hello ' + fullName + ', verify your email to activate your account: ' + link + '. This link expires in 24 hours.' }) });
     if (response.ok) return { ok: true };
@@ -353,6 +353,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
         const password = typeof body.password === "string" ? body.password : "";
         const language = body.preferredLanguage === "sw" ? "sw" : "en";
+        const accountType = body.accountType === undefined ? "reader" : body.accountType;
+        if (accountType !== "reader" && accountType !== "writer") return fail("Choose Reader or Writer/Editor.", 400);
+        const role = accountType === "writer" ? "author" : "reader";
         if (fullName.length < 2 || fullName.length > 100) return fail("Enter your full name.", 400);
         if (!/^[a-z0-9_]{3,24}$/.test(username)) return fail("Username must be 3 to 24 characters using letters, numbers or underscores.", 400);
         if (!email || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return fail("A valid email address is required.", 400);
@@ -361,7 +364,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const passwordHash = await hashPassword(password), id = crypto.randomUUID();
         try {
           diagnosticStage = "registration.insert_user";
-          await env.DB.prepare("INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status) VALUES (?, ?, ?, ?, ?, 'reader', ?, 'pending')").bind(id, fullName, username, email, passwordHash, language).run();
+          await env.DB.prepare("INSERT INTO users (id, full_name, username, email, password_hash, role, preferred_language, status) VALUES (?, ?, ?, ?, ?, ?, ?, 'pending')").bind(id, fullName, username, email, passwordHash, role, language).run();
         } catch { return fail("That username or email may already be registered.", 409); }
         try {
           diagnosticStage = "registration.create_verification_token";
@@ -369,8 +372,9 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           diagnosticStage = "registration.send_verification_email";
           const emailResult = await sendVerificationEmail(env, request, email, fullName, token);
           diagnosticStage = "registration.audit";
-          await audit(env, id, "reader_registered_pending_verification", "user", id);
-          return json({ verificationPending: true, emailSent: emailResult.ok, emailDiagnostic: emailResult.diagnostic, email, message: emailResult.ok ? "Account created. Check your inbox for a verification link." : "Your account is saved but the verification email could not be sent yet. Please try resending later." }, 201);
+          await audit(env, id, role === "author" ? "writer_editor_registered_pending_verification" : "reader_registered_pending_verification", "user", id);
+          const accountLabel = role === "author" ? "Writer/Editor" : "Reader";
+          return json({ verificationPending: true, accountType, emailSent: emailResult.ok, emailDiagnostic: emailResult.diagnostic, email, message: emailResult.ok ? `${accountLabel} account created. Check your inbox to verify your email and activate it.` : `${accountLabel} account saved, but the verification email could not be sent yet. Please try resending later.` }, 201);
         } catch {
           return json({ verificationPending: true, emailSent: false, email, message: "Your account is saved, but we could not send the verification email. Please try again shortly." }, 201);
         }
@@ -489,7 +493,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           .bind(articleMatch[1]).first<{id:string;author_id:string;status:string}>();
         if (!article) return fail("Article not found.", 404);
         if (!canEdit(user, article)) return fail("You cannot edit this article.", 403);
-        if (user.role === "author" && article.status === "published") return fail("Published articles must be revised by an editor.", 403);
+
         const body = await bodyJson(request); if (!body) return fail("Invalid request body", 400);
         const fields: string[] = [], values: unknown[] = [];
         for (const [key, column, max] of [
@@ -503,7 +507,7 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         }
         if (body.status !== undefined) {
           const allowed = user.role === "admin" || user.role === "editor"
-            ? ["draft","review","published","archived"] : ["draft","review"];
+            ? ["draft","review","published","archived"] : ["draft","review","published","archived"];
           if (typeof body.status !== "string" || !allowed.includes(body.status))
             return fail("You are not allowed to set that publication status.", 403);
           fields.push("status = ?"); values.push(body.status);

@@ -21,7 +21,7 @@ The web application and API now run through one Vinext application on Cloudflare
 
 ## Authentication routes
 
-- POST /api/auth/register — creates reader accounts only. Required: fullName, username, password; optional: email, preferredLanguage (en or sw). Password minimum is 12 characters.
+- POST /api/auth/register — creates Reader or Writer/Editor accounts. Required: fullName, username, email, password; optional: accountType (reader or writer), preferredLanguage (en or sw). Writer registrations map to the author permission set. Password minimum is 12 characters.
 - POST /api/auth/login — accepts login (username or email) and password.
 - POST /api/auth/logout
 - GET /api/auth/me
@@ -32,14 +32,14 @@ Passwords use PBKDF2-HMAC-SHA-256 with a unique random salt. Session tokens are 
 
 - GET /api/editor/articles — authors see their own articles; editors/admins see all.
 - POST /api/editor/articles — authors/editors/admins can create drafts.
-- PATCH /api/editor/articles/{uuid} — authors can edit their own drafts and submit for review; editors/admins can manage publication status.
+- PATCH /api/editor/articles/{uuid} — Writer/Editor accounts can edit and publish their own stories; legacy editors/admins can manage publication status across the newsroom.
 - POST /api/articles/{slug}/comments — signed-in readers can post immediately visible comments.
 - POST /api/comments/{uuid}/report — signed-in readers can report a visible comment.
 - GET /api/editor/comment-reports — editors/admins can inspect open reports.
 - PATCH /api/editor/comments/{uuid} — editors/admins can hide, restore or remove comments.
 - PATCH /api/editor/comment-reports/{uuid} — editors/admins can resolve reports.
 
-New registrations cannot select a role and always become readers. There is no public endpoint to create or promote administrators. First-admin provisioning remains a controlled owner operation.
+Public registration accepts only the accountType values reader and writer. Writer/Editor signups are assigned the author permission set after email verification and can publish their own stories directly. They cannot edit other contributors’ stories or grant themselves elevated permissions. There is no public endpoint to create or promote administrators; first-admin provisioning remains a controlled owner operation.
 
 ## Development
 
