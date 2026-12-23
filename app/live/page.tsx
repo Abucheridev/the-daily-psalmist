@@ -1,7 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import BrandLogo from "../components/brand-logo";
+import SiteHeader from "../components/site-header";
+import SiteFooter from "../components/site-footer";
 
 type LiveStatus = {
   live: boolean;
@@ -101,7 +102,7 @@ export default function LivePage() {
 
   return (
     <main className="live-page">
-      <header className="live-header"><a href="/" aria-label="The Daily Psalmist home"><BrandLogo /></a><nav><a href="/">Home</a><a href="/account">Reader account</a></nav></header>
+      <SiteHeader />
       <section className="live-main">
         <p className="eyebrow">THE DAILY PSALMIST &middot; LIVE</p>
         <h1>Live News</h1>
@@ -142,7 +143,7 @@ export default function LivePage() {
           </section>
         )}
       </section>
-      <footer className="live-footer"><span>THE DAILY PSALMIST</span><span>Stories Beyond Headlines</span></footer>
+      <SiteFooter />
     </main>
   );
 }

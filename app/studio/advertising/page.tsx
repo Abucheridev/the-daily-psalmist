@@ -1,7 +1,8 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import BrandLogo from "../../components/brand-logo";
+import SiteHeader from "../../components/site-header";
+import SiteFooter from "../../components/site-footer";
 
 type Campaign = {
   id: string; advertiser_name: string; contact_email: string; headline: string;
@@ -94,11 +95,12 @@ export default function AdvertisingPage() {
   const totalImpressions = campaigns.reduce((sum, campaign) => sum + Number(campaign.impressions || 0), 0);
   const totalClicks = campaigns.reduce((sum, campaign) => sum + Number(campaign.clicks || 0), 0);
 
-  if (busy) return <main className="studio-shell"><p className="studio-loading">Loading advertising manager…</p></main>;
+  if (busy) return <main className="studio-shell"><SiteHeader /><p className="studio-loading">Loading advertising manager…</p><SiteFooter /></main>;
   return (
     <main className="studio-shell">
+      <SiteHeader />
       <header className="studio-header">
-        <a className="brand" href="/"><BrandLogo /></a>
+        <div className="studio-area-label">ADVERTISING MANAGER</div>
         <div className="studio-user"><a href="/studio">Editorial studio</a><a href="/">View site</a></div>
       </header>
       <div className="studio-content">
@@ -160,6 +162,7 @@ export default function AdvertisingPage() {
         </section>
         <p className="studio-security">Only administrators can create, approve or pause campaigns and change monetisation settings. Direct-ad metrics are privacy-conscious daily unique counts, not billing-grade verification.</p>
       </div>
+      <SiteFooter />
     </main>
   );
 }
