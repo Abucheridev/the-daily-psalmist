@@ -13,18 +13,18 @@
   "dependencies": {
     "react": "latest",
     "react-dom": "latest",
-    "vinext": "latest",
-    "react-server-dom-webpack": "latest"
+    "react-server-dom-webpack": "latest",
+    "vinext": "latest"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.0",
+    "@cloudflare/workers-types": "latest",
     "@types/react": "latest",
     "@types/react-dom": "latest",
-    "typescript": "latest",
-    "vite": "latest",
-    "@cloudflare/workers-types": "latest",
-    "@cloudflare/vite-plugin": "latest",
+    "@vinext/cloudflare": "latest",
     "@vitejs/plugin-rsc": "latest",
     "cf": "latest",
-    "@vinext/cloudflare": "latest"
+    "typescript": "latest",
+    "vite": "^8.4.5"
   }
 }
