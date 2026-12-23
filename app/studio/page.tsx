@@ -29,7 +29,10 @@ export default function StudioPage() {
   const [lineSpacing, setLineSpacing] = useState<"1.5" | "1.8" | "2">("1.8");
   const [textAlign, setTextAlign] = useState<"left" | "justify" | "center">("left");
   const [focusMode, setFocusMode] = useState(false);
+  const [uploadingImages, setUploadingImages] = useState(false);
+  const [uploadProgress, setUploadProgress] = useState("");
   const editorRef = useRef<HTMLTextAreaElement>(null);
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   async function load() {
     setBusy(true);
@@ -86,7 +89,8 @@ export default function StudioPage() {
     if (!editor) return;
     const start = editor.selectionStart;
     const end = editor.selectionEnd;
-    const next = bodyText.slice(0, start) + value + bodyText.slice(end);
+    const currentText = editor.value;
+    const next = currentText.slice(0, start) + value + currentText.slice(end);
     setBodyText(next);
     setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
     requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + value.length, start + value.length); });
@@ -107,6 +111,51 @@ export default function StudioPage() {
     if (!/^https?:\/\//i.test(url.trim())) { setMessage("Please use a complete http:// or https:// image URL."); return; }
     const alt = window.prompt("Describe the image for accessibility", "Story image") || "Story image";
     insertAtCursor(`![${alt.trim()}](${url.trim()})`);
+  }
+
+  async function uploadImages(files: FileList | null) {
+    if (!files?.length) return;
+    const selectedFiles = Array.from(files);
+    if (selectedFiles.length > 8) {
+      setMessage("Select up to 8 images at a time.");
+      if (imageInputRef.current) imageInputRef.current.value = "";
+      return;
+    }
+
+    const insertedImages: string[] = [];
+    setUploadingImages(true);
+    setMessage("");
+    try {
+      for (let index = 0; index < selectedFiles.length; index++) {
+        const file = selectedFiles[index];
+        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type))
+          throw new Error(file.name + " is not a JPEG, PNG or WebP image.");
+        if (file.size > 5 * 1024 * 1024)
+          throw new Error(file.name + " is larger than the 5 MB limit.");
+
+        setUploadProgress("Uploading image " + (index + 1) + " of " + selectedFiles.length + "…");
+        const response = await fetch("/api/editor/media", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: { "content-type": file.type },
+          body: file,
+        });
+        const result: any = await response.json();
+        if (!response.ok) throw new Error(result.error || "Image upload failed.");
+
+        const alt = file.name.replace(/\.[^.]+$/, "").replace(/[-_]+/g, " ").trim().slice(0, 120) || "Story image";
+        insertedImages.push("![" + alt + "](" + result.url + ")");
+      }
+      setMessage(insertedImages.length + " image(s) uploaded and inserted into your story.");
+    } catch (error) {
+      setMessage((error instanceof Error ? error.message : "Image upload failed.") +
+        (insertedImages.length ? " " + insertedImages.length + " uploaded image(s) were inserted." : ""));
+    } finally {
+      if (insertedImages.length) insertAtCursor("\n\n" + insertedImages.join("\n\n") + "\n\n");
+      setUploadingImages(false);
+      setUploadProgress("");
+      if (imageInputRef.current) imageInputRef.current.value = "";
+    }
   }
 
   function insertVideo(provider: "youtube" | "facebook" | "tiktok") {
@@ -259,7 +308,23 @@ export default function StudioPage() {
                   <button type="button" title="Redo" onClick={() => editorRef.current?.focus()}>↷</button>
                 </div>
               </div>}
-              {activeTab === "Insert" && <div className="word-tab-panel word-insert-panel" role="tabpanel" aria-label="Insert tools"><div className="word-tool-group"><button type="button" onClick={insertLink}>↗ Link</button><button type="button" onClick={insertImage}>▧ Image URL</button><button type="button" onClick={() => insertVideo("youtube")}>▶ YouTube</button><button type="button" onClick={() => insertVideo("facebook")}>f Facebook</button><button type="button" onClick={() => insertVideo("tiktok")}>♪ TikTok</button></div><div className="word-tool-group"><button type="button" onClick={() => insertAtCursor("\n---\n")}>Horizontal line</button><button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button></div><p>Embed public videos from YouTube, Facebook or TikTok. Videos remain hosted by their platforms; no video files are uploaded to The Daily Psalmist.</p></div>}
+              {activeTab === "Insert" && <div className="word-tab-panel word-insert-panel" role="tabpanel" aria-label="Insert tools">
+                <div className="word-tool-group">
+                  <button type="button" onClick={insertLink}>↗ Link</button>
+                  <button type="button" onClick={insertImage}>▧ Image URL</button>
+                  <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={event => { void uploadImages(event.target.files); }} />
+                  <button type="button" disabled={uploadingImages} onClick={() => imageInputRef.current?.click()}>{uploadingImages ? "Uploading…" : "▧ Upload images"}</button>
+                  <button type="button" onClick={() => insertVideo("youtube")}>▶ YouTube</button>
+                  <button type="button" onClick={() => insertVideo("facebook")}>f Facebook</button>
+                  <button type="button" onClick={() => insertVideo("tiktok")}>♪ TikTok</button>
+                </div>
+                <div className="word-tool-group">
+                  <button type="button" onClick={() => insertAtCursor("\n---\n")}>Horizontal line</button>
+                  <button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button>
+                </div>
+                {uploadProgress && <p className="word-upload-status" role="status">{uploadProgress}</p>}
+                <p>Upload up to 8 JPEG, PNG or WebP images at a time (5 MB each). Images are stored privately and inserted into your story. Public videos remain hosted by YouTube, Facebook or TikTok; video file uploads are not supported.</p>
+              </div>}
               {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
               {activeTab === "View" && <div className="word-tab-panel word-view-tools" role="tabpanel" aria-label="View tools"><button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? "Exit focus mode" : "Focus mode"}</button><span>{focusMode ? "The writing guide and story list are hidden." : "Show the document on its normal workspace."}</span></div>}
