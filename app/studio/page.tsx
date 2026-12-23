@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useRef, useState } from "react";
+import BrandLogo from "../components/brand-logo";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
@@ -140,7 +141,7 @@ export default function StudioPage() {
   return (
     <main className="studio-shell">
       <header className="studio-header">
-        <a className="brand" href="/"><span className="brand-mark">DP</span><span><strong>The Daily Psalmist</strong><small>EDITORIAL STUDIO</small></span></a>
+        <a className="brand" href="/"><BrandLogo /></a>
         <div className="studio-user"><span>{user?.fullName} · {user?.role}</span>{user?.role === "admin" && <a href="/studio/advertising">Advertising</a>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
       <div className="studio-content studio-word-content">
@@ -149,7 +150,7 @@ export default function StudioPage() {
         <div className="word-workspace">
           <section className="word-document-panel">
             <div className="word-ribbon-top">
-              <div className="word-ribbon-brand"><span className="word-app-icon">DP</span><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
+              <div className="word-ribbon-brand"><BrandLogo compact /><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
               <div className="word-save-state"><span className="word-save-dot" /> New document · Not yet saved</div>
             </div>
             <div className="word-tabs"><span className="active">Home</span><span>Insert</span><span>Layout</span><span>Review</span><span>View</span></div>
