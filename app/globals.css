@@ -354,6 +354,9 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
 .story-body h2 { margin:38px 0 16px;color:var(--ink);font:500 30px/1.2 var(--serif); }
 .story-body blockquote { margin:28px 0;padding:8px 22px;border-left:3px solid var(--green);color:#58685d;font:italic 20px/1.7 var(--serif); }
 .story-list-item { padding-left:8px; }
+.story-body ul,.story-body ol { margin:18px 0;padding-left:30px;color:var(--ink);line-height:1.85; }
+.story-body li { padding-left:5px;margin:5px 0; }
+.word-tool-group button:disabled { opacity:.35;cursor:not-allowed; }
 
 /* THE DAILY PSALMIST — Burgundy editorial identity */
 :root {
@@ -516,3 +519,16 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
 .media-usage-track { height:10px; overflow:hidden; border-radius:20px; background:#eadfe1; }
 .media-usage-track span { display:block; height:100%; background:#7b293f; transition:width .2s ease; }
 .media-usage-warning { color:#9b382e; font-weight:700; }
+
+/* Live rich-text newsroom canvas */
+.rich-writing-canvas { display:block;width:100%;min-height:570px;padding:0;border:0;outline:0;resize:vertical;background:transparent;color:#303a32;font:16px/1.8 Georgia,"Times New Roman",serif;white-space:normal;overflow-wrap:anywhere; }
+.rich-writing-canvas:empty::before { content:attr(data-placeholder);white-space:pre-wrap;color:#aab2ab;pointer-events:none; }
+.rich-writing-canvas p { margin:0 0 1em; }
+.rich-writing-canvas h2 { margin:1.3em 0 .55em;font:600 1.45em/1.25 Georgia,"Times New Roman",serif;color:#38252b; }
+.rich-writing-canvas blockquote { margin:1em 0;padding:.4em 1em;border-left:3px solid #9b6a48;color:#66545a;background:#faf6f2; }
+.rich-writing-canvas ul,.rich-writing-canvas ol { padding-left:2em;margin:.7em 0; }
+.rich-writing-canvas li { margin:.3em 0; }
+.rich-writing-canvas img { display:block;max-width:100%;height:auto;margin:1em auto;border-radius:5px; }
+.rich-writing-canvas [data-dps-embed] { padding:12px 14px;border:1px dashed #b89a83;border-radius:6px;background:#faf6f2;color:#704b53;font:600 13px/1.5 Arial,sans-serif; }
+.rich-writing-canvas table { width:100%;border-collapse:collapse;margin:1em 0; }
+.rich-writing-canvas th,.rich-writing-canvas td { border:1px solid #d8d0c9;padding:8px;text-align:left; }

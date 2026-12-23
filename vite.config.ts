@@ -9,4 +9,11 @@ export default defineConfig({
       viteEnvironment: { name: "rsc", childEnvironments: ["ssr"] },
     }),
   ],
+  // Keep Cloudflare's runtime binding module external in the RSC bundle.
+  // Workers resolves this built-in module at runtime.
+  build: {
+    rolldownOptions: {
+      external: ["cloudflare:workers"],
+    },
+  },
 });

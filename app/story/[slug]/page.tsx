@@ -15,7 +15,7 @@ type Story = {
 
 
 function renderInline(text: string) {
-  return text.split(/(!?\[[^\]]*\]\(https?:\/\/[^)\s]+\)|\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
+  return text.split(/(!?\[[^\]]*\]\(https?:\/\/[^)\s]+\)|\*\*.*?\*\*|~~.*?~~|~~.*?~~|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
     const image = part.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
     if (image) {
       let isUploadedVideo = false;
@@ -27,6 +27,7 @@ function renderInline(text: string) {
     if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("++") && part.endsWith("++")) return <u key={index}>{part.slice(2, -2)}</u>;
+    if (part.startsWith("~~") && part.endsWith("~~")) return <s key={index}>{part.slice(2, -2)}</s>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
     return part;
   });
@@ -75,6 +76,9 @@ function renderStoryBody(body: string) {
         return <tr key={rowIndex}>{row.map((cell, cellIndex) => <Cell key={cellIndex}>{renderInline(cell)}</Cell>)}</tr>;
       })}</tbody></table>;
     }
+    const lines = line.split("\n");
+    if (lines.every(row => row.startsWith("- "))) return <ul key={index}>{lines.map((row, rowIndex) => <li key={rowIndex}>{renderInline(row.slice(2))}</li>)}</ul>;
+    if (lines.every(row => /^\d+\. /.test(row))) return <ol key={index}>{lines.map((row, rowIndex) => <li key={rowIndex}>{renderInline(row.replace(/^\d+\. /, ""))}</li>)}</ol>;
     if (line.startsWith("## ")) return <h2 key={index}>{renderInline(line.slice(3))}</h2>;
     if (line.startsWith("> ")) return <blockquote key={index}>{renderInline(line.slice(2))}</blockquote>;
     if (line.startsWith("• ")) return <p className="story-list-item" key={index}>• {renderInline(line.slice(2))}</p>;

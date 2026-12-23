@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import BrandLogo from "../components/brand-logo";
+import RichTextEditor, { type RichTextEditorHandle } from "../components/rich-text-editor";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
@@ -36,10 +37,14 @@ export default function StudioPage() {
   const [videoDuration, setVideoDuration] = useState<number | null>(null);
   const [uploadingVideo, setUploadingVideo] = useState(false);
   const [mediaUsage, setMediaUsage] = useState<{bytes:number;objects:number;allowanceBytes:number;percent:number;warning:boolean} | null>(null);
-  const editorRef = useRef<HTMLTextAreaElement>(null);
+  const editorRef = useRef<RichTextEditorHandle>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
-  const pendingInsertionRef = useRef<{start:number;end:number} | null>(null);
+
+  function updateBodyText(next: string) {
+    setBodyText(next);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
+  }
 
   async function load() {
     setBusy(true);
@@ -74,64 +79,17 @@ export default function StudioPage() {
   }, [user?.role]);
   useEffect(() => () => { if (videoPreviewUrl) URL.revokeObjectURL(videoPreviewUrl); }, [videoPreviewUrl]);
 
-  function formatText(before: string, after = before) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const start = editor.selectionStart, end = editor.selectionEnd;
-    const selectedText = bodyText.slice(start, end) || "your text";
-    const next = bodyText.slice(0, start) + before + selectedText + after + bodyText.slice(end);
-    setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
-    requestAnimationFrame(() => {
-      editor.focus();
-      const cursor = start + before.length + selectedText.length + after.length;
-      editor.setSelectionRange(cursor, cursor);
-    });
-  }
-
-  function insertLine(prefix: string) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const start = editor.selectionStart;
-    const lineStart = bodyText.lastIndexOf("\n", start - 1) + 1;
-    const next = bodyText.slice(0, lineStart) + prefix + bodyText.slice(lineStart);
-    setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
-    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + prefix.length, start + prefix.length); });
-  }
-
   function rememberInsertionPoint() {
-    const editor = editorRef.current;
-    if (!editor) return;
-    pendingInsertionRef.current = { start: editor.selectionStart, end: editor.selectionEnd };
-  }
-
-  function insertAtPosition(value: string, position: {start:number;end:number}) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const start = Math.max(0, Math.min(position.start, editor.value.length));
-    const end = Math.max(start, Math.min(position.end, editor.value.length));
-    const next = editor.value.slice(0, start) + value + editor.value.slice(end);
-    setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
-    const cursor = start + value.length;
-    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(cursor, cursor); });
+    editorRef.current?.rememberSelection();
   }
 
   function insertAtCursor(value: string) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    insertAtPosition(value, { start: editor.selectionStart, end: editor.selectionEnd });
+    editorRef.current?.insertMarkdown(value);
   }
 
   function insertAtSavedPosition(value: string) {
-    const editor = editorRef.current;
-    if (!editor) return;
-    const position = pendingInsertionRef.current || { start: editor.selectionStart, end: editor.selectionEnd };
-    insertAtPosition(value, position);
-    pendingInsertionRef.current = null;
+    editorRef.current?.insertMarkdown(value);
   }
-
   function insertLink() {
     const label = window.prompt("Link text (for example: Read the report)", "Read more");
     if (label === null) return;
@@ -246,7 +204,9 @@ export default function StudioPage() {
   }
 
   async function createArticle(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setMessage("");
+    event.preventDefault(); setMessage("");
+    if (bodyText.trim().length < 30) { setMessage("Your story needs at least 30 characters before it can be saved."); return; }
+    setSaving(true);
     const form = event.currentTarget;
     const data = new FormData(form);
     const payload = {
@@ -273,13 +233,13 @@ export default function StudioPage() {
     setStoryTitle(article.title || "");
     setStoryExcerpt(article.excerpt || "");
     setBodyText(article.body || "");
-    setWordCount(article.body?.trim() ? article.body.trim().split(/\\s+/).length : 0);
+    setWordCount(article.body?.trim() ? article.body.trim().split(/\s+/).length : 0);
     setStoryCategoryId(article.category_id || "");
     setStoryLanguage(article.language || "en");
     setMessage(`Editing: ${article.title}. Save changes to update this story.`);
     setActiveTab("Home");
     window.scrollTo({ top: 0, behavior: "smooth" });
-    requestAnimationFrame(() => editorRef.current?.focus());
+    requestAnimationFrame(() => document.querySelector<HTMLDivElement>(".rich-writing-canvas")?.focus());
   }
 
   function cancelEditing() {
@@ -351,22 +311,19 @@ export default function StudioPage() {
             <form onSubmit={createArticle}>
               {activeTab === "Home" && <div className="word-toolbar" aria-label="Text formatting toolbar">
                 <div className="word-tool-group">
-                  <label className="word-select-label">Font <select aria-label="Font" defaultValue="Georgia"><option>Georgia</option><option>Arial</option><option>Times New Roman</option><option>Verdana</option></select></label>
-                  <label className="word-select-label">Size <select aria-label="Font size" defaultValue="12"><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>24</option></select></label>
-                </div>
-                <div className="word-tool-group">
-                  <button type="button" title="Bold" onClick={() => formatText("**")}><b>B</b></button>
-                  <button type="button" title="Italic" onClick={() => formatText("*")}><i>I</i></button>
-                  <button type="button" title="Underline" onClick={() => formatText("++", "++")}>U</button>
+                  <button type="button" title="Bold" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("bold")}><b>B</b></button>
+                  <button type="button" title="Italic" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("italic")}><i>I</i></button>
+                  <button type="button" title="Underline" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("underline")}><u>U</u></button>
+                  <button type="button" title="Strikethrough" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("strikeThrough")}><s>S</s></button>
                   <span className="word-tool-divider" />
-                  <button type="button" title="Heading" onClick={() => insertLine("## ")}>H</button>
-                  <button type="button" title="Quote" onClick={() => insertLine("> ")}>❝</button>
-                  <button type="button" title="Bullet list" onClick={() => insertLine("• ")}>☷</button>
-                  <button type="button" title="Numbered list" onClick={() => insertLine("1. ")}>1.</button>
+                  <button type="button" title="Heading" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("formatBlock", "h2")}>H</button>
+                  <button type="button" title="Paragraph" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("formatBlock", "p")}>&#182;</button>
+                  <button type="button" title="Quote" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("formatBlock", "blockquote")}>Quote</button>
+                  <button type="button" title="Bullet list" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("insertUnorderedList")}>&#8226; List</button>
+                  <button type="button" title="Numbered list" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("insertOrderedList")}>1.</button>
                 </div>
                 <div className="word-tool-group">
-                  <button type="button" title="Undo" onClick={() => editorRef.current?.focus()}>↶</button>
-                  <button type="button" title="Redo" onClick={() => editorRef.current?.focus()}>↷</button>
+                  <button type="button" title="Undo" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("undo")}>Undo</button><button type="button" title="Redo" onMouseDown={event => event.preventDefault()} onClick={() => editorRef.current?.format("redo")}>Redo</button>
                 </div>
               </div>}
               {activeTab === "Insert" && <div className="word-tab-panel word-insert-panel" role="tabpanel" aria-label="Insert tools">
@@ -402,7 +359,7 @@ export default function StudioPage() {
                   <textarea className="word-subtitle-input" name="excerpt" value={storyExcerpt} onChange={event => setStoryExcerpt(event.target.value)} rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
                   <div className="word-author-line">By {user?.fullName || "Your name"} · The Daily Psalmist</div>
                   <div className="word-page-rule" />
-                  <textarea ref={editorRef} className="word-writing-canvas" style={{ lineHeight: lineSpacing, textAlign }} value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
+                  <RichTextEditor ref={editorRef} value={bodyText} onChange={updateBodyText} lineSpacing={lineSpacing} textAlign={textAlign} />
                 </div>
               </div>
               <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>
