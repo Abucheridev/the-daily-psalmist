@@ -5,7 +5,7 @@ import BrandLogo from "../components/brand-logo";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
 type Category = { id: string; name: string; slug: string };
-type Article = { id: string; title: string; slug: string; status: string; language: string; updated_at: string };
+type Article = { id: string; title: string; slug: string; excerpt?: string | null; body?: string; category_id?: string | null; status: string; language: string; updated_at: string };
 type Report = { id: string; reason: string; details: string | null; created_at: string; comment_id: string; comment_body: string; article_title: string; reporter_name: string };
 
 export default function StudioPage() {
@@ -19,6 +19,11 @@ export default function StudioPage() {
   const [selected, setSelected] = useState("all");
   const [wordCount, setWordCount] = useState(0);
   const [bodyText, setBodyText] = useState("");
+  const [editingArticleId, setEditingArticleId] = useState<string | null>(null);
+  const [storyTitle, setStoryTitle] = useState("");
+  const [storyExcerpt, setStoryExcerpt] = useState("");
+  const [storyCategoryId, setStoryCategoryId] = useState("");
+  const [storyLanguage, setStoryLanguage] = useState("en");
   const [activeTab, setActiveTab] = useState<"Home" | "Insert" | "Layout" | "Review" | "View">("Home");
   const [pageWidth, setPageWidth] = useState<"standard" | "wide" | "narrow">("standard");
   const [lineSpacing, setLineSpacing] = useState<"1.5" | "1.8" | "2">("1.8");
@@ -31,7 +36,7 @@ export default function StudioPage() {
     try {
       const [meResponse, articleResponse, categoryResponse] = await Promise.all([
         fetch("/api/auth/me", { credentials: "same-origin" }),
-        fetch("/api/editor/articles", { credentials: "same-origin" }),
+        fetch("/api/editor/articles?includeContent=1", { credentials: "same-origin" }),
         fetch("/api/categories"),
       ]);
       if (!meResponse.ok) { window.location.assign("/account"); return; }
@@ -109,22 +114,41 @@ export default function StudioPage() {
     const form = event.currentTarget;
     const data = new FormData(form);
     const payload = {
-      title: String(data.get("title") || ""), excerpt: String(data.get("excerpt") || ""),
-      body: bodyText.trim(), categoryId: String(data.get("categoryId") || "") || null,
-      language: String(data.get("language") || "en"),
+      title: storyTitle.trim(), excerpt: storyExcerpt.trim(), body: bodyText.trim(),
+      categoryId: storyCategoryId || null, language: storyLanguage,
     };
     try {
-      const response = await fetch("/api/editor/articles", {
-        method: "POST", credentials: "same-origin",
+      const response = await fetch(editingArticleId ? `/api/editor/articles/${editingArticleId}` : "/api/editor/articles", {
+        method: editingArticleId ? "PATCH" : "POST", credentials: "same-origin",
         headers: { "content-type": "application/json" }, body: JSON.stringify(payload),
       });
       const result: any = await response.json();
-      if (!response.ok) throw new Error(result.error || "Draft could not be saved.");
-      form.reset(); setBodyText(""); setWordCount(0);
-      setMessage("Draft saved. It has not been published.");
+      if (!response.ok) throw new Error(result.error || "Article could not be saved.");
+      form.reset(); setBodyText(""); setWordCount(0); setStoryTitle(""); setStoryExcerpt("");
+      setStoryCategoryId(""); setStoryLanguage("en"); setEditingArticleId(null);
+      setMessage(editingArticleId ? "Changes saved. Your published story remains published." : "Draft saved. It has not been published.");
       await load();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Unable to save draft."); }
     finally { setSaving(false); }
+  }
+
+  function editArticle(article: Article) {
+    setEditingArticleId(article.id);
+    setStoryTitle(article.title || "");
+    setStoryExcerpt(article.excerpt || "");
+    setBodyText(article.body || "");
+    setWordCount(article.body?.trim() ? article.body.trim().split(/\\s+/).length : 0);
+    setStoryCategoryId(article.category_id || "");
+    setStoryLanguage(article.language || "en");
+    setMessage(`Editing: ${article.title}. Save changes to update this story.`);
+    setActiveTab("Home");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+    requestAnimationFrame(() => editorRef.current?.focus());
+  }
+
+  function cancelEditing() {
+    setEditingArticleId(null); setStoryTitle(""); setStoryExcerpt(""); setBodyText(""); setWordCount(0);
+    setStoryCategoryId(""); setStoryLanguage("en"); setMessage("Editing cancelled. Your saved article was not changed.");
   }
 
   async function updateStatus(articleId: string, status: string) {
@@ -184,7 +208,7 @@ export default function StudioPage() {
           <section className="word-document-panel">
             <div className="word-ribbon-top">
               <div className="word-ribbon-brand"><BrandLogo compact /><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
-              <div className="word-save-state"><span className="word-save-dot" /> New document · Not yet saved</div>
+              <div className="word-save-state"><span className="word-save-dot" /> {editingArticleId ? "Editing existing story" : "New document · Not yet saved"}</div>
             </div>
             <div className="word-tabs" role="tablist" aria-label="Document tools">{(["Home", "Insert", "Layout", "Review", "View"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
             <form onSubmit={createArticle}>
@@ -213,27 +237,27 @@ export default function StudioPage() {
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
               {activeTab === "View" && <div className="word-tab-panel word-view-tools" role="tabpanel" aria-label="View tools"><button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? "Exit focus mode" : "Focus mode"}</button><span>{focusMode ? "The writing guide and story list are hidden." : "Show the document on its normal workspace."}</span></div>}
               <div className="word-meta-fields">
-                <label>Category<select name="categoryId" defaultValue=""><option value="">Choose section</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
-                <label>Language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
+                <label>Category<select name="categoryId" value={storyCategoryId} onChange={event => setStoryCategoryId(event.target.value)}><option value="">Choose section</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
+                <label>Language<select name="language" value={storyLanguage} onChange={event => setStoryLanguage(event.target.value)}><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
               </div>
               <div className="word-page-wrap">
                 <div className={`word-page word-page-${pageWidth}`}>
-                  <input className="word-title-input" name="title" required minLength={5} maxLength={180} placeholder="Untitled story" aria-label="Story headline" />
-                  <textarea className="word-subtitle-input" name="excerpt" rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
+                  <input className="word-title-input" name="title" value={storyTitle} onChange={event => setStoryTitle(event.target.value)} required minLength={5} maxLength={180} placeholder="Untitled story" aria-label="Story headline" />
+                  <textarea className="word-subtitle-input" name="excerpt" value={storyExcerpt} onChange={event => setStoryExcerpt(event.target.value)} rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
                   <div className="word-author-line">By {user?.fullName || "Your name"} · The Daily Psalmist</div>
                   <div className="word-page-rule" />
                   <textarea ref={editorRef} className="word-writing-canvas" style={{ lineHeight: lineSpacing, textAlign }} value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
                 </div>
               </div>
               <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>
-              <div className="word-actions"><p>Save a draft at any time, then publish your own story directly when it is ready.</p><button className="account-submit" disabled={saving}>{saving ? "Saving document…" : "Save draft"}</button></div>
+              <div className="word-actions"><p>{editingArticleId ? "Save your changes to update this story. Published stories stay live." : "Save a draft at any time, then publish your own story directly when it is ready."}</p><div className="word-action-buttons">{editingArticleId && <button type="button" className="word-cancel-edit" onClick={cancelEditing}>Cancel editing</button>}<button className="account-submit" disabled={saving}>{saving ? "Saving document…" : editingArticleId ? "Save changes" : "Save draft"}</button></div></div>
             </form>
           </section>
           <aside className="word-side-panel">
             <section className="studio-panel"><p className="eyebrow">WRITING GUIDE</p><h2>Before you publish</h2><ul><li>Verify names, dates and figures.</li><li>Separate confirmed facts from claims.</li><li>Include useful context and relevant sources.</li><li>Use a clear headline and concise opening.</li></ul></section>
             <section className="studio-panel"><p className="eyebrow">YOUR STORIES</p><h2>Stories in progress</h2><div className="article-filters">{["all","draft","review","published","archived"].map(status => <button key={status} type="button" className={selected === status ? "active" : ""} onClick={() => setSelected(status)}>{status === "all" ? "All" : status}</button>)}</div>
               <span className="article-count">{articles.length} stories</span>
-              {visibleArticles.length === 0 ? <div className="empty-articles"><strong>No stories here yet</strong><p>Your drafts and submitted stories will appear here.</p></div> : <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{user?.role === "author" && ["draft","review"].includes(article.status) && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}{user?.role === "author" && article.status === "published" && <button type="button" onClick={() => updateStatus(article.id, "draft")}>Unpublish</button>}{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}</div></article>)}</div>}
+              {visibleArticles.length === 0 ? <div className="empty-articles"><strong>No stories here yet</strong><p>Your drafts and submitted stories will appear here.</p></div> : <div className="article-list">{visibleArticles.map(article => <article className="article-row" key={article.id}><div><h3>{article.title}</h3><p>{article.language.toUpperCase()} · {new Date(article.updated_at).toLocaleDateString()}</p></div><div className="article-actions"><span className={`status-pill status-${article.status}`}>{article.status}</span>{article.status === "published" && <a className="article-view-link" href={`/story/${article.slug}`} target="_blank" rel="noreferrer">View live</a>}<button type="button" onClick={() => editArticle(article)}>Edit</button>{user?.role === "author" && ["draft","review"].includes(article.status) && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}{user?.role === "author" && article.status === "published" && <button type="button" onClick={() => updateStatus(article.id, "draft")}>Unpublish</button>}{user && ["admin","editor"].includes(user.role) && article.status !== "published" && <button type="button" onClick={() => updateStatus(article.id, "published")}>Publish</button>}</div></article>)}</div>}
             </section>
           </aside>
         </div>

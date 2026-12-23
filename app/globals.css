@@ -480,3 +480,12 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
 .word-page-narrow { width:min(100%,620px); }
 .word-page-standard { width:min(100%,760px); }
 .word-page-wide { width:min(100%,960px); }
+
+
+/* Writer controls for reopening and maintaining published stories */
+.article-view-link { display:inline-flex;align-items:center;padding:8px 10px;border:1px solid #d8c4a4;color:var(--brand-burgundy);background:#fffdfa;font-size:10px;text-decoration:none; }
+.article-view-link:hover { background:#f5eee5; }
+.word-action-buttons { display:flex;align-items:center;gap:9px;flex-wrap:wrap; }
+.word-cancel-edit { padding:11px 15px;border:1px solid var(--line);background:#fff;color:var(--brand-burgundy);font:inherit;font-size:11px;cursor:pointer; }
+.word-actions { align-items:center; }
+.word-actions > p { max-width:540px; }
