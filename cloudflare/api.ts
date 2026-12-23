@@ -300,7 +300,19 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
         let live: any = null;
         try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
-        if (!live || live.status !== "live" || !live.embedUrl) return json({ live: false });
+        if (!live || !live.embedUrl) return json({ live: false });
+        if (live.status === "scheduled" && live.scheduledAt) {
+          const scheduledTime = Date.parse(live.scheduledAt);
+          if (!Number.isFinite(scheduledTime)) return json({ live: false });
+          if (scheduledTime > Date.now()) {
+            return json({ live: false, scheduled: true, provider: live.provider || "youtube", title: live.title, embedUrl: live.embedUrl, watchUrl: live.watchUrl, scheduledAt: live.scheduledAt });
+          }
+          live.status = "live";
+          live.startedAt = live.scheduledAt;
+          await env.DB.prepare("UPDATE site_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = 'live_broadcast'").bind(JSON.stringify(live)).run();
+          await audit(env, live.startedBy || null, "youtube_live_schedule_started", "live_broadcast", live.id);
+        }
+        if (live.status !== "live") return json({ live: false });
         return json({ live: true, provider: live.provider || "youtube", title: live.title, embedUrl: live.embedUrl, watchUrl: live.watchUrl, startedAt: live.startedAt });
       }
 
@@ -311,7 +323,10 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const body = await bodyJson(request);
         const title = typeof body?.title === "string" ? body.title.trim().slice(0, 120) : "";
         const rawUrl = typeof body?.youtubeUrl === "string" ? body.youtubeUrl.trim() : "";
+        const scheduledAt = typeof body?.scheduledAt === "string" && body.scheduledAt ? body.scheduledAt : null;
+        const scheduledTime = scheduledAt ? Date.parse(scheduledAt) : null;
         if (title.length < 5) return fail("Enter a broadcast title of at least 5 characters.", 400);
+        if (scheduledAt && (!Number.isFinite(scheduledTime) || scheduledTime! <= Date.now())) return fail("Choose a valid future date and time for the scheduled broadcast.", 400);
         let parsed: URL;
         try { parsed = new URL(rawUrl); } catch { return fail("Enter a valid YouTube Live link.", 400); }
         if (parsed.protocol !== "https:" || !["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"].includes(parsed.hostname)) return fail("Use a YouTube video or live link beginning with https://www.youtube.com or https://youtu.be.", 400);
@@ -322,11 +337,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return fail("That link does not contain a valid YouTube video ID. Copy the live stream's share link from YouTube Studio.", 400);
         const current = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
         let existing: any = null; try { existing = current?.setting_value ? JSON.parse(current.setting_value) : null; } catch {}
-        if (existing?.status === "live") return fail("A live broadcast is already published. Remove it before publishing another.", 409);
-        const live = { id: "youtube:" + videoId, provider: "youtube", videoId, title, status: "live", embedUrl: "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1&rel=0", watchUrl: "https://www.youtube.com/watch?v=" + videoId, startedAt: new Date().toISOString(), startedBy: user.id };
+        if (existing?.status === "live" || existing?.status === "scheduled") return fail("A live or scheduled broadcast already exists. Remove it before adding another.", 409);
+        const live = { id: "youtube:" + videoId, provider: "youtube", videoId, title, status: scheduledAt ? "scheduled" : "live", embedUrl: "https://www.youtube-nocookie.com/embed/" + videoId + "?autoplay=1&rel=0", watchUrl: "https://www.youtube.com/watch?v=" + videoId, ...(scheduledAt ? { scheduledAt } : { startedAt: new Date().toISOString() }), startedBy: user.id };
         await env.DB.prepare("INSERT INTO site_settings (setting_key, setting_value, updated_at) VALUES ('live_broadcast', ?, CURRENT_TIMESTAMP) ON CONFLICT(setting_key) DO UPDATE SET setting_value = excluded.setting_value, updated_at = CURRENT_TIMESTAMP").bind(JSON.stringify(live)).run();
-        await audit(env, user.id, "youtube_live_published", "live_broadcast", live.id);
-        return json({ ok: true, title, watchUrl: live.watchUrl }, 201);
+        await audit(env, user.id, scheduledAt ? "youtube_live_scheduled" : "youtube_live_published", "live_broadcast", live.id);
+        return json({ ok: true, title, watchUrl: live.watchUrl, scheduled: Boolean(scheduledAt), scheduledAt }, 201);
       }
 
       if (request.method === "POST" && url.pathname === "/api/admin/live/start") {
@@ -364,11 +379,12 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const row = await env.DB.prepare("SELECT setting_value FROM site_settings WHERE setting_key = 'live_broadcast'").first<{setting_value:string}>();
         let live: any = null; try { live = row?.setting_value ? JSON.parse(row.setting_value) : null; } catch {}
         if (url.pathname.endsWith("/end")) {
-          if (!live || live.status !== "live") return fail("There is no live broadcast to end.", 404);
+          if (!live || !["live", "scheduled"].includes(live.status)) return fail("There is no live or scheduled broadcast to remove.", 404);
+          const wasScheduled = live.status === "scheduled";
           live.status = "ended"; live.endedAt = new Date().toISOString();
           delete live.publishUrl; delete live.playbackUrl; delete live.embedUrl;
           await env.DB.prepare("UPDATE site_settings SET setting_value = ?, updated_at = CURRENT_TIMESTAMP WHERE setting_key = 'live_broadcast'").bind(JSON.stringify(live)).run();
-          await audit(env, user.id, "live_broadcast_ended", "live_broadcast", live.id || null);
+          await audit(env, user.id, wasScheduled ? "youtube_live_schedule_cancelled" : "live_broadcast_ended", "live_broadcast", live.id || null);
           return json({ ok: true });
         }
         if (!live?.id) return fail("There is no live broadcast to update.", 404);
