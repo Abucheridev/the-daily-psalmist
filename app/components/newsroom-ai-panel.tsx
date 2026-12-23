@@ -1,5 +1,6 @@
-﻿"use client";
+"use client";
 import { useState } from "react";
+import AiMarkdown from "./ai-markdown";
 
 type Action = "research" | "draft" | "polish" | "headlines" | "ideas" | "advice" | "image";
 export default function NewsroomAiPanel({ title, content, onInsert }: { title: string; content: string; onInsert: (value: string) => void }) {
@@ -34,7 +35,7 @@ export default function NewsroomAiPanel({ title, content, onInsert }: { title: s
     <label className="newsroom-ai-prompt">{action === "image" ? "Describe the image" : action === "research" ? "What should we investigate?" : "Topic or instructions"}<textarea value={prompt} onChange={event => setPrompt(event.target.value)} rows={3} maxLength={4000} placeholder={action === "image" ? "Describe an editorial illustration. Avoid depicting it as a real photograph." : "Enter a topic, reporting angle or specific instructions…"}/></label>
     <button type="button" className="newsroom-ai-run" onClick={() => void run()} disabled={busy || (!prompt.trim() && !title.trim() && !content.trim())}>{busy ? "Working…" : action === "image" ? "Generate illustration" : action === "research" ? "Search the web and research" : "Ask newsroom assistant"}</button>
     {error && <p className="newsroom-ai-error" role="alert">{error}</p>}
-    {result && <div className="newsroom-ai-result"><strong>AI result — review before use</strong><p>{result}</p>{imageUrl && <><img src={imageUrl} alt="AI-generated editorial illustration preview"/><button type="button" onClick={() => onInsert(`![AI-generated editorial illustration](${imageUrl})`)}>Insert image at cursor</button></>}{!imageUrl && <button type="button" onClick={() => onInsert(result)}>Insert result at cursor</button>}</div>}
+    {result && <div className="newsroom-ai-result"><strong>AI result — review before use</strong><AiMarkdown content={result}/>{imageUrl && <><img src={imageUrl} alt="AI-generated editorial illustration preview"/><button type="button" onClick={() => onInsert(`![AI-generated editorial illustration](${imageUrl})`)}>Insert image at cursor</button></>}{!imageUrl && <button type="button" onClick={() => onInsert(result)}>Insert result at cursor</button>}</div>}
     {sources.length>0 && <div className="newsroom-ai-sources"><strong>Web search leads — verify independently</strong>{sources.map((source,index)=><a key={index} href={source.url} target="_blank" rel="noreferrer"><b>{source.title}</b><small>{source.description}</small><span>{source.url}</span></a>)}</div>}
     <p className="newsroom-ai-note">AI-generated text and images are drafts. Verify claims, dates, figures and sources. Generated illustrations must not be presented as documentary photographs.</p>
   </section>;
