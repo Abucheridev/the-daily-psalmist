@@ -453,9 +453,11 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         const user = await currentUser(request, env);
         if (!user) return fail("Sign in required.", 401);
         if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        const includeContent = url.searchParams.get("includeContent") === "1";
+        const fields = includeContent ? "id, title, slug, excerpt, body, category_id, status, language, updated_at" : "id, title, slug, status, language, updated_at";
         const result = user.role === "author"
-          ? await env.DB.prepare("SELECT id, title, slug, status, language, updated_at FROM articles WHERE author_id = ? ORDER BY updated_at DESC LIMIT 100").bind(user.id).all()
-          : await env.DB.prepare("SELECT id, title, slug, status, language, updated_at FROM articles ORDER BY updated_at DESC LIMIT 100").all();
+          ? await env.DB.prepare(`SELECT ${fields} FROM articles WHERE author_id = ? ORDER BY updated_at DESC LIMIT 100`).bind(user.id).all()
+          : await env.DB.prepare(`SELECT ${fields} FROM articles ORDER BY updated_at DESC LIMIT 100`).all();
         return json({ articles: result.results ?? [] });
       }
 
@@ -500,10 +502,18 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
           ["title","title",180],["body","body",100000],["excerpt","excerpt",500]
         ] as const) {
           if (body[key] !== undefined) {
-            if (typeof body[key] !== "string" || !body[key].trim() || body[key].length > max)
+            if (typeof body[key] !== "string" || (key !== "excerpt" && !body[key].trim()) || body[key].length > max)
               return fail(`Invalid ${key}.`, 400);
             fields.push(column + " = ?"); values.push(body[key].trim());
           }
+        }
+        if (body.categoryId !== undefined) {
+          if (body.categoryId !== null && (typeof body.categoryId !== "string" || !(await env.DB.prepare("SELECT id FROM categories WHERE id = ?").bind(body.categoryId).first()))) return fail("Category not found.", 400);
+          fields.push("category_id = ?"); values.push(body.categoryId || null);
+        }
+        if (body.language !== undefined) {
+          if (body.language !== "en" && body.language !== "sw") return fail("Invalid language.", 400);
+          fields.push("language = ?"); values.push(body.language);
         }
         if (body.status !== undefined) {
           const allowed = user.role === "admin" || user.role === "editor"
