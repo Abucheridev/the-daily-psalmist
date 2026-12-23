@@ -19,6 +19,11 @@ export default function StudioPage() {
   const [selected, setSelected] = useState("all");
   const [wordCount, setWordCount] = useState(0);
   const [bodyText, setBodyText] = useState("");
+  const [activeTab, setActiveTab] = useState<"Home" | "Insert" | "Layout" | "Review" | "View">("Home");
+  const [pageWidth, setPageWidth] = useState<"standard" | "wide" | "narrow">("standard");
+  const [lineSpacing, setLineSpacing] = useState<"1.5" | "1.8" | "2">("1.8");
+  const [textAlign, setTextAlign] = useState<"left" | "justify" | "center">("left");
+  const [focusMode, setFocusMode] = useState(false);
   const editorRef = useRef<HTMLTextAreaElement>(null);
 
   async function load() {
@@ -69,6 +74,34 @@ export default function StudioPage() {
     setBodyText(next);
     setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
     requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + prefix.length, start + prefix.length); });
+  }
+
+  function insertAtCursor(value: string) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const start = editor.selectionStart;
+    const end = editor.selectionEnd;
+    const next = bodyText.slice(0, start) + value + bodyText.slice(end);
+    setBodyText(next);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
+    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + value.length, start + value.length); });
+  }
+
+  function insertLink() {
+    const label = window.prompt("Link text (for example: Read the report)", "Read more");
+    if (label === null) return;
+    const url = window.prompt("Paste the full https:// link");
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url.trim())) { setMessage("Please use a complete http:// or https:// link."); return; }
+    insertAtCursor(`[${label.trim() || url.trim()}](${url.trim()})`);
+  }
+
+  function insertImage() {
+    const url = window.prompt("Paste the image URL (https://)");
+    if (!url) return;
+    if (!/^https?:\/\//i.test(url.trim())) { setMessage("Please use a complete http:// or https:// image URL."); return; }
+    const alt = window.prompt("Describe the image for accessibility", "Story image") || "Story image";
+    insertAtCursor(`![${alt.trim()}](${url.trim()})`);
   }
 
   async function createArticle(event: FormEvent<HTMLFormElement>) {
@@ -147,15 +180,15 @@ export default function StudioPage() {
       <div className="studio-content studio-word-content">
         <div className="studio-heading"><div><p className="eyebrow">NEWSROOM</p><h1>Writer's room</h1><p>A focused writing space for stories that deserve more than a headline.</p></div><span className="role-pill">{user?.role === "author" ? "Writer/Editor" : user?.role}</span></div>
         {message && <p className="studio-message" role="status">{message}</p>}
-        <div className="word-workspace">
+        <div className={`word-workspace ${focusMode ? "word-focus-mode" : ""}`}>
           <section className="word-document-panel">
             <div className="word-ribbon-top">
               <div className="word-ribbon-brand"><BrandLogo compact /><div><strong>Document editor</strong><small>THE DAILY PSALMIST</small></div></div>
               <div className="word-save-state"><span className="word-save-dot" /> New document · Not yet saved</div>
             </div>
-            <div className="word-tabs"><span className="active">Home</span><span>Insert</span><span>Layout</span><span>Review</span><span>View</span></div>
+            <div className="word-tabs" role="tablist" aria-label="Document tools">{(["Home", "Insert", "Layout", "Review", "View"] as const).map(tab => <button key={tab} type="button" role="tab" aria-selected={activeTab === tab} className={activeTab === tab ? "active" : ""} onClick={() => setActiveTab(tab)}>{tab}</button>)}</div>
             <form onSubmit={createArticle}>
-              <div className="word-toolbar" aria-label="Text formatting toolbar">
+              {activeTab === "Home" && <div className="word-toolbar" aria-label="Text formatting toolbar">
                 <div className="word-tool-group">
                   <label className="word-select-label">Font <select aria-label="Font" defaultValue="Georgia"><option>Georgia</option><option>Arial</option><option>Times New Roman</option><option>Verdana</option></select></label>
                   <label className="word-select-label">Size <select aria-label="Font size" defaultValue="12"><option>10</option><option>11</option><option>12</option><option>14</option><option>16</option><option>18</option><option>24</option></select></label>
@@ -174,18 +207,22 @@ export default function StudioPage() {
                   <button type="button" title="Undo" onClick={() => editorRef.current?.focus()}>↶</button>
                   <button type="button" title="Redo" onClick={() => editorRef.current?.focus()}>↷</button>
                 </div>
-              </div>
+              </div>}
+              {activeTab === "Insert" && <div className="word-tab-panel" role="tabpanel" aria-label="Insert tools"><div className="word-tool-group"><button type="button" onClick={insertLink}>↗ Link</button><button type="button" onClick={insertImage}>▧ Image</button><button type="button" onClick={() => insertAtCursor("\n---\n")}>Horizontal line</button><button type="button" onClick={() => insertAtCursor("\n| Heading 1 | Heading 2 |\n| --- | --- |\n| Detail | Detail |\n")}>Table</button></div><p>Add a link, image, divider or simple table at the cursor position in your story.</p></div>}
+              {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
+              {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
+              {activeTab === "View" && <div className="word-tab-panel word-view-tools" role="tabpanel" aria-label="View tools"><button type="button" aria-pressed={focusMode} onClick={() => setFocusMode(value => !value)}>{focusMode ? "Exit focus mode" : "Focus mode"}</button><span>{focusMode ? "The writing guide and story list are hidden." : "Show the document on its normal workspace."}</span></div>}
               <div className="word-meta-fields">
                 <label>Category<select name="categoryId" defaultValue=""><option value="">Choose section</option>{categories.map(category => <option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
                 <label>Language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
               </div>
               <div className="word-page-wrap">
-                <div className="word-page">
+                <div className={`word-page word-page-${pageWidth}`}>
                   <input className="word-title-input" name="title" required minLength={5} maxLength={180} placeholder="Untitled story" aria-label="Story headline" />
                   <textarea className="word-subtitle-input" name="excerpt" rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
                   <div className="word-author-line">By {user?.fullName || "Your name"} · The Daily Psalmist</div>
                   <div className="word-page-rule" />
-                  <textarea ref={editorRef} className="word-writing-canvas" value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
+                  <textarea ref={editorRef} className="word-writing-canvas" style={{ lineHeight: lineSpacing, textAlign }} value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
                 </div>
               </div>
               <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>

@@ -15,7 +15,11 @@ type Story = {
 
 
 function renderInline(text: string) {
-  return text.split(/(\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
+  return text.split(/(!?\[[^\]]*\]\(https?:\/\/[^)\s]+\)|\*\*.*?\*\*|\*.*?\*|\+\+.*?\+\+)/g).map((part, index) => {
+    const image = part.match(/^!\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
+    if (image) return <img key={index} src={image[2]} alt={image[1]} loading="lazy" />;
+    const link = part.match(/^\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)$/);
+    if (link) return <a key={index} href={link[2]} target="_blank" rel="noreferrer">{link[1]}</a>;
     if (part.startsWith("**") && part.endsWith("**")) return <strong key={index}>{part.slice(2, -2)}</strong>;
     if (part.startsWith("++") && part.endsWith("++")) return <u key={index}>{part.slice(2, -2)}</u>;
     if (part.startsWith("*") && part.endsWith("*")) return <em key={index}>{part.slice(1, -1)}</em>;
@@ -27,6 +31,15 @@ function renderStoryBody(body: string) {
   return body.split(/\n{2,}/).map((block, index) => {
     const line = block.trim();
     if (!line) return null;
+    if (line === "---") return <hr key={index} />;
+    if (line.startsWith("|")) {
+      const rows = line.split("\n").filter(row => row.trim().startsWith("|")).map(row => row.split("|").slice(1, -1).map(cell => cell.trim()));
+      const dataRows = rows.filter(row => !row.every(cell => /^:?-{3,}:?$/.test(cell)));
+      if (dataRows.length) return <table key={index}><tbody>{dataRows.map((row, rowIndex) => {
+        const Cell = rowIndex === 0 ? "th" : "td";
+        return <tr key={rowIndex}>{row.map((cell, cellIndex) => <Cell key={cellIndex}>{renderInline(cell)}</Cell>)}</tr>;
+      })}</tbody></table>;
+    }
     if (line.startsWith("## ")) return <h2 key={index}>{renderInline(line.slice(3))}</h2>;
     if (line.startsWith("> ")) return <blockquote key={index}>{renderInline(line.slice(2))}</blockquote>;
     if (line.startsWith("• ")) return <p className="story-list-item" key={index}>• {renderInline(line.slice(2))}</p>;

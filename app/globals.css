@@ -440,3 +440,43 @@ nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.s
 .footer-brand .editorial-wordmark strong{font-size:12px;letter-spacing:1px}.footer-brand .editorial-wordmark small{font-size:6px;letter-spacing:1px}
 .site-header{min-height:92px}
 @media(max-width:600px){.site-header{align-items:center;gap:12px;padding-top:14px;padding-bottom:14px}.editorial-emblem{width:43px;height:43px}.editorial-brand{gap:9px}.editorial-wordmark strong{font-size:14px;letter-spacing:.75px}.editorial-wordmark small{gap:5px;font-size:6px;letter-spacing:1px}.editorial-wordmark small i{width:8px}.account-brand-lockup .editorial-emblem{width:58px;height:58px}}
+
+
+/* Functional Word-style ribbon tabs */
+.word-tabs button { padding:12px 17px;border:0;border-bottom:2px solid transparent;background:transparent;color:#746b6d;font:inherit;font-size:11px;cursor:pointer; }
+.word-tabs button:hover { background:#f3ece5;color:var(--brand-burgundy); }
+.word-tabs button.active { border-bottom-color:var(--brand-gold);color:var(--brand-burgundy);font-weight:700; }
+.word-tabs button:focus-visible,.word-tab-panel button:focus-visible,.word-tab-panel select:focus-visible { outline:2px solid var(--brand-gold);outline-offset:2px; }
+.word-tab-panel { min-height:64px;padding:12px 18px;display:flex;align-items:center;flex-wrap:wrap;gap:16px;border-bottom:1px solid var(--line);background:#f8f3ed; }
+.word-tab-panel p { margin:0;color:var(--muted);font-size:10px;line-height:1.6; }
+.word-tab-panel .word-tool-group { border:0;padding:0; }
+.word-tab-panel button { min-height:32px;padding:7px 11px;border:1px solid #dfd2c8;border-radius:3px;background:#fffdfa;color:var(--brand-burgundy);font:inherit;font-size:11px;cursor:pointer; }
+.word-layout-tools label { display:flex;align-items:center;gap:8px;color:var(--muted);font-size:10px; }
+.word-layout-tools select { padding:7px 9px;border:1px solid var(--line);background:#fffdfa;color:var(--brand-charcoal);font:inherit;font-size:11px; }
+.word-review-tools > div { display:grid;gap:2px;min-width:66px;padding-right:16px;border-right:1px solid var(--line); }
+.word-review-tools > div strong { color:var(--brand-burgundy);font:500 21px var(--serif); }
+.word-review-tools > div span { color:var(--muted);font-size:9px; }
+.word-review-tools p { flex:1 1 220px; }
+.word-view-tools span { color:var(--muted);font-size:10px; }
+.word-page-narrow { max-width:620px; }
+.word-page-standard { max-width:760px; }
+.word-page-wide { max-width:960px; }
+.word-focus-mode { grid-template-columns:minmax(0,1fr); }
+.word-focus-mode .word-side-panel { display:none; }
+@media(max-width:650px) {
+ .word-tabs button { padding:11px 12px;white-space:nowrap; }
+ .word-tab-panel { align-items:flex-start;gap:10px;padding:11px; }
+ .word-layout-tools label { flex:1 1 130px;justify-content:space-between; }
+ .word-layout-tools select { max-width:110px; }
+}
+
+
+.story-body a { color:var(--brand-burgundy);text-decoration:underline;text-underline-offset:3px; }
+.story-body img { display:block;max-width:100%;height:auto;margin:24px auto;border-radius:2px; }
+.story-body hr { height:1px;margin:32px 0;border:0;background:var(--line); }
+.story-body table { width:100%;margin:24px 0;border-collapse:collapse;font-size:14px;line-height:1.6; }
+.story-body th,.story-body td { padding:10px 12px;border:1px solid var(--line);text-align:left;vertical-align:top; }
+.story-body th { background:#f3ece5;color:var(--brand-burgundy);font-weight:700; }
+.word-page-narrow { width:min(100%,620px); }
+.word-page-standard { width:min(100%,760px); }
+.word-page-wide { width:min(100%,960px); }
