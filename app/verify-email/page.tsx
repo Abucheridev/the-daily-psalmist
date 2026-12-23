@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 import BrandLogo from "../components/brand-logo";
+import SiteHeader from "../components/site-header";
+import SiteFooter from "../components/site-footer";
 
 export default function VerifyEmailPage() {
   const [message, setMessage] = useState("Verifying your email address...");
@@ -25,6 +27,7 @@ export default function VerifyEmailPage() {
 
   return (
     <main className="account-shell">
+      <SiteHeader />
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <BrandLogo className="account-brand-lockup" />
@@ -33,6 +36,7 @@ export default function VerifyEmailPage() {
         <p className="account-intro" role="status">{message}</p>
         {success && <a className="account-dashboard-link" href="/account">Continue to sign in</a>}
       </section>
+      <SiteFooter />
     </main>
   );
 }

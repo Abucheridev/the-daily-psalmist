@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useState } from "react";
 import BrandLogo from "../components/brand-logo";
+import SiteHeader from "../components/site-header";
+import SiteFooter from "../components/site-footer";
 
 type Mode = "login" | "register";
 type AccountType = "reader" | "writer";
@@ -86,10 +88,11 @@ export default function AccountPage() {
     } finally { setBusy(false); }
   }
 
-  if (checkingSession) return <main className="account-shell"><p className="account-back">Loading your account...</p></main>;
+  if (checkingSession) return <main className="account-shell"><SiteHeader /><p className="account-back">Loading your account...</p><SiteFooter /></main>;
 
   if (sessionUser) return (
     <main className="account-shell">
+      <SiteHeader />
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <BrandLogo className="account-brand-lockup" />
@@ -99,11 +102,13 @@ export default function AccountPage() {
         {["author", "editor", "admin"].includes(sessionUser.role) ? <a className="account-dashboard-link" href="/studio">Open the editorial workspace</a> : <a className="account-dashboard-link" href="/">Explore the latest stories</a>}
         <button className="account-signout" type="button" onClick={signOut}>Sign out</button>
       </section>
+      <SiteFooter />
     </main>
   );
 
   return (
     <main className="account-shell">
+      <SiteHeader />
       <a className="account-back" href="/">Back to The Daily Psalmist</a>
       <section className="account-card">
         <BrandLogo className="account-brand-lockup" />
@@ -146,6 +151,7 @@ export default function AccountPage() {
         {!verificationEmail && !resendMode && mode === "login" && <button className="account-signout" type="button" onClick={() => { setResendMode(true); setResendEmail(""); setMessage(""); }}>Need to verify your email? Resend verification</button>}
         <p className="account-footnote">Your password is never stored in your browser. Keep it private and do not reuse a password from another service.</p>
       </section>
+      <SiteFooter />
     </main>
   );
 }

@@ -1,7 +1,8 @@
 "use client";
 import CommentSection from "../../components/comment-section";
 import AdSlot from "../../components/ad-slot";
-import BrandLogo from "../../components/brand-logo";
+import SiteHeader from "../../components/site-header";
+import SiteFooter from "../../components/site-footer";
 
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
@@ -104,12 +105,12 @@ export default function StoryPage() {
       .finally(() => setLoading(false));
   }, [params.slug]);
 
-  if (loading) return <main className="story-shell"><p className="stories-state">Loading story…</p></main>;
-  if (error || !story) return <main className="story-shell"><a className="account-back" href="/">← The Daily Psalmist</a><div className="story-error"><p className="eyebrow">STORY UNAVAILABLE</p><h1>We couldn't find that story.</h1><p>{error || "It may have been moved or is no longer published."}</p><a href="/">Return to the homepage</a></div></main>;
+  if (loading) return <main className="story-shell"><SiteHeader /><p className="stories-state">Loading story…</p><SiteFooter /></main>;
+  if (error || !story) return <main className="story-shell"><SiteHeader /><div className="story-error"><p className="eyebrow">STORY UNAVAILABLE</p><h1>We couldn't find that story.</h1><p>{error || "It may have been moved or is no longer published."}</p><a href="/news">Browse the newsroom</a></div><SiteFooter /></main>;
 
   return (
     <main className="story-shell">
-      <header className="story-header"><a className="brand" href="/"><BrandLogo /></a><a href="/account">Reader account ↗</a></header>
+      <SiteHeader />
       <article className="story-article">
         <a className="story-back" href="/">← Back to homepage</a>
         <p className="eyebrow">{story.category_name || "LATEST"} · {story.language.toUpperCase()}</p>
@@ -124,7 +125,7 @@ export default function StoryPage() {
         {story.external_link && <p className="story-source"><a href={story.external_link} target="_blank" rel="noreferrer">Read the related source ↗</a></p>}
         <div className="story-end"><span>✦</span><p>Thank you for reading The Daily Psalmist.</p><a href="/account">Join the reader community ↗</a></div>
       </article>
-      <footer className="site-footer"><a className="footer-brand" href="/"><BrandLogo /></a><span>Stories Beyond Headlines</span><span>© {new Date().getFullYear()} The Daily Psalmist</span></footer>
+      <SiteFooter />
     </main>
   );
 }

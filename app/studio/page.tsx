@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import BrandLogo from "../components/brand-logo";
+import SiteHeader from "../components/site-header";
+import SiteFooter from "../components/site-footer";
 import RichTextEditor, { type RichTextEditorHandle } from "../components/rich-text-editor";
 
 type User = { id: string; fullName: string; username: string; role: string; preferredLanguage: string };
@@ -289,12 +291,13 @@ export default function StudioPage() {
   }
 
   const visibleArticles = articles.filter(article => selected === "all" || article.status === selected);
-  if (busy && !user) return <main className="studio-shell"><p className="studio-loading">Loading editorial workspace…</p></main>;
+  if (busy && !user) return <main className="studio-shell"><SiteHeader /><p className="studio-loading">Loading editorial workspace…</p><SiteFooter /></main>;
 
   return (
     <main className="studio-shell">
+      <SiteHeader />
       <header className="studio-header">
-        <a className="brand" href="/"><BrandLogo /></a>
+        <div className="studio-area-label">WRITER’S ROOM</div>
         <div className="studio-user"><span>{user?.fullName} · {user?.role === "author" ? "Writer/Editor" : user?.role}</span>{user?.role === "admin" && <><a href="/live">Live News / Go Live</a><a href="/studio/advertising">Advertising</a></>}<button type="button" onClick={logout}>Sign out</button></div>
       </header>
       {user?.role === "admin" && <section className="studio-panel media-usage-panel"><div className="article-panel-heading"><div><p className="eyebrow">CLOUDFLARE R2</p><h2>Media storage</h2></div><span className="article-count">{mediaUsage ? mediaUsage.objects + " files" : "Loading…"}</span></div>{mediaUsage ? <><div className="media-usage-track"><span style={{ width: mediaUsage.percent + "%" }} /></div><p>{(mediaUsage.bytes / 1_000_000_000).toFixed(3)} GB currently stored (free tier reference: 10 GB-month; {mediaUsage.percent.toFixed(1)}%).</p>{mediaUsage.warning && <p className="media-usage-warning" role="alert">Storage is approaching 9 GB. Review and remove unused media before uploading more.</p>}</> : <p>Storage usage could not be loaded yet.</p>}</section>}
@@ -377,6 +380,7 @@ export default function StudioPage() {
         {user && ["admin","editor"].includes(user.role) && <section className="studio-panel moderation-panel"><div className="article-panel-heading"><div><p className="eyebrow">COMMUNITY SAFETY</p><h2>Comment reports</h2></div><span className="article-count">{reports.length} open</span></div>{reports.length === 0 ? <p className="comments-empty">No open reports.</p> : <div className="report-list">{reports.map(report => <article className="report-row" key={report.id}><div><p className="report-context">{report.article_title} · Reported by {report.reporter_name}</p><p className="report-comment">“{report.comment_body}”</p><p className="report-reason">Reason: {report.reason}{report.details ? " · " + report.details : ""}</p></div><div className="article-actions"><button type="button" onClick={() => resolveReport(report, "dismiss")}>Dismiss</button><button type="button" onClick={() => resolveReport(report, "hide")}>Hide comment</button></div></article>)}</div>}</section>}
         <p className="studio-security">Writer/Editor permissions are enforced by the Cloudflare API. Contributors can publish and manage their own stories; administrator access remains restricted.</p>
       </div>
+      <SiteFooter />
     </main>
   );
 }
