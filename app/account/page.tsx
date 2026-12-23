@@ -124,7 +124,7 @@ export default function AccountPage() {
           {mode === "register" ? <>
             <label>Account type<select name="accountType" value={accountType} onChange={event => setAccountType(event.target.value as AccountType)}><option value="reader">Reader — read, save and comment</option><option value="writer">Writer / Editor — write and publish stories</option></select></label>
             <label>Full name<input name="fullName" autoComplete="name" required minLength={2} maxLength={100} /></label>
-            <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="e.g. reader_ke" /></label>
+            <label>Username<input name="username" autoComplete="username" required minLength={3} maxLength={24} pattern="[A-Za-z0-9_]+" placeholder="Choose a username or nickname" /><span className="field-hint">You may use a nickname as your username. Your full name is used as your article byline.</span></label>
             <label>Email address<input name="email" type="email" autoComplete="email" required maxLength={254} /></label>
             <label>Preferred language<select name="language" defaultValue="en"><option value="en">English</option><option value="sw">Kiswahili</option></select></label>
           </> : <label>Username or email<input name="login" autoComplete="username" required /></label>}
