@@ -354,3 +354,68 @@ h1 em, .about h2 em { color: var(--green); font-weight: 400; }
 .story-body h2 { margin:38px 0 16px;color:var(--ink);font:500 30px/1.2 var(--serif); }
 .story-body blockquote { margin:28px 0;padding:8px 22px;border-left:3px solid var(--green);color:#58685d;font:italic 20px/1.7 var(--serif); }
 .story-list-item { padding-left:8px; }
+
+/* THE DAILY PSALMIST — Burgundy editorial identity */
+:root {
+  color-scheme: light;
+  --ink: #282326;
+  --muted: #746b6d;
+  --paper: #f7f4ef;
+  --green: #451b2b;
+  --green-dark: #351321;
+  --line: #e7ded7;
+  --brand-burgundy: #451b2b;
+  --brand-burgundy-deep: #351321;
+  --brand-gold: #c49a52;
+  --brand-gold-soft: #f2e8d5;
+  --brand-ivory: #f7f4ef;
+  --brand-charcoal: #282326;
+}
+body { background: var(--brand-ivory); color: var(--brand-charcoal); }
+.site-header { background: rgba(247,244,239,.96); }
+.brand-mark,.account-brand-mark,.word-app-icon { background: var(--brand-burgundy); }
+.brand small { color: #887d7d; }
+nav a:hover,.footer-brand:hover,.eyebrow,.hero h1 em,.about h2 em,.card-arrow,.secondary-link,.latest-meta,.story-header > a:last-child,.story-video-link,.story-source,.story-end > span,.story-end a,.story-error a,.direct-ad-copy em,.ad-metrics strong { color: var(--brand-burgundy); }
+.hero { background: radial-gradient(ellipse at 82% 25%, rgba(213,168,91,.19), transparent 37%), var(--brand-ivory); }
+.primary-link,.account-submit,.account-dashboard-link,.comment-form-footer button { background: var(--brand-burgundy); }
+.primary-link:hover,.account-submit:hover { background: var(--brand-burgundy-deep); }
+.status-dot,.word-save-dot { background: var(--brand-gold); }
+.coverage,.latest-stories { background: #fffdfa; }
+.about { background: #eee5df; }
+.section-number { color: #a28c79; }
+.account-shell { background: radial-gradient(ellipse at 50% 0%, #eadbdc, transparent 43%), var(--brand-ivory); }
+.account-card { box-shadow: 0 18px 60px rgba(69,27,43,.08); }
+.account-tabs button.active { border-color: var(--brand-gold); color: var(--brand-burgundy); }
+.account-form input:focus,.account-form select:focus,.studio-form input:focus,.studio-form select:focus,.studio-form textarea:focus,.comment-form textarea:focus { border-color: var(--brand-gold); box-shadow: 0 0 0 3px rgba(196,154,82,.14); }
+.password-toggle,.password-toggle:focus-visible { color: var(--brand-burgundy); }
+.studio-shell { background: #f1ebe5; }
+.studio-header { background: #fffdfa; }
+.studio-user button,.article-actions button { color: var(--brand-burgundy); }
+.role-pill,.article-count { background: #f0e5e4; color: var(--brand-burgundy); }
+.article-filters button.active { border-color: #d8c4a4; background: var(--brand-gold-soft); color: var(--brand-burgundy); }
+.empty-articles span { color: var(--brand-gold); }
+.latest-image-empty { background: linear-gradient(135deg,#f1e8df,#e8d9d5); color: #9a7880; }
+.story-body { color: #383033; }
+.story-end { border-color: var(--line); }
+.comment-form-footer button { background: var(--brand-burgundy); }
+.comment-feedback { background: #f0e5e4; color: var(--brand-burgundy); }
+.comment-report:disabled { color: var(--brand-burgundy); }
+.ad-slot { background: #fffdfa; }
+.word-document-panel { border-color: var(--line); box-shadow: 0 12px 36px rgba(69,27,43,.08); }
+.word-app-icon { background: var(--brand-burgundy); }
+.word-tabs { background: #faf6f1; border-color: var(--line); }
+.word-tabs span { color: #746b6d; }
+.word-tabs span.active { border-bottom-color: var(--brand-gold); color: var(--brand-burgundy); }
+.word-toolbar,.word-statusbar { background: #f4eee8; border-color: var(--line); }
+.word-tool-group { border-color: #e3d8ce; }
+.word-tool-group button { color: var(--brand-charcoal); }
+.word-tool-group button:hover { border-color: #d8c4a4; background: #fffdfa; }
+.word-select-label select,.word-meta-fields select { border-color: var(--line); color: var(--brand-charcoal); }
+.word-meta-fields { background: #fffdfa; border-color: var(--line); }
+.word-page-wrap { background: #e9ded8; }
+.word-page { box-shadow: 0 3px 14px rgba(69,27,43,.12); }
+.word-title-input { color: var(--brand-charcoal); }
+.word-page-rule { background: #eee5dd; }
+.word-actions { border-color: var(--line); }
+.story-body blockquote { border-left-color: var(--brand-gold); color: #66575b; }
+.primary-link:focus-visible,.account-submit:focus-visible,.account-dashboard-link:focus-visible,.comment-form-footer button:focus-visible,.word-tool-group button:focus-visible { outline: 2px solid var(--brand-gold); outline-offset: 3px; }
