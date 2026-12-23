@@ -39,6 +39,7 @@ export default function StudioPage() {
   const editorRef = useRef<HTMLTextAreaElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
   const videoInputRef = useRef<HTMLInputElement>(null);
+  const pendingInsertionRef = useRef<{start:number;end:number} | null>(null);
 
   async function load() {
     setBusy(true);
@@ -99,16 +100,36 @@ export default function StudioPage() {
     requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + prefix.length, start + prefix.length); });
   }
 
+  function rememberInsertionPoint() {
+    const editor = editorRef.current;
+    if (!editor) return;
+    pendingInsertionRef.current = { start: editor.selectionStart, end: editor.selectionEnd };
+  }
+
+  function insertAtPosition(value: string, position: {start:number;end:number}) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const start = Math.max(0, Math.min(position.start, editor.value.length));
+    const end = Math.max(start, Math.min(position.end, editor.value.length));
+    const next = editor.value.slice(0, start) + value + editor.value.slice(end);
+    setBodyText(next);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
+    const cursor = start + value.length;
+    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(cursor, cursor); });
+  }
+
   function insertAtCursor(value: string) {
     const editor = editorRef.current;
     if (!editor) return;
-    const start = editor.selectionStart;
-    const end = editor.selectionEnd;
-    const currentText = editor.value;
-    const next = currentText.slice(0, start) + value + currentText.slice(end);
-    setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
-    requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + value.length, start + value.length); });
+    insertAtPosition(value, { start: editor.selectionStart, end: editor.selectionEnd });
+  }
+
+  function insertAtSavedPosition(value: string) {
+    const editor = editorRef.current;
+    if (!editor) return;
+    const position = pendingInsertionRef.current || { start: editor.selectionStart, end: editor.selectionEnd };
+    insertAtPosition(value, position);
+    pendingInsertionRef.current = null;
   }
 
   function insertLink() {
@@ -166,7 +187,7 @@ export default function StudioPage() {
       setMessage((error instanceof Error ? error.message : "Image upload failed.") +
         (insertedImages.length ? " " + insertedImages.length + " uploaded image(s) were inserted." : ""));
     } finally {
-      if (insertedImages.length) insertAtCursor("\n\n" + insertedImages.join("\n\n") + "\n\n");
+      if (insertedImages.length) insertAtSavedPosition("\n\n" + insertedImages.join("\n\n") + "\n\n");
       setUploadingImages(false);
       setUploadProgress("");
       if (imageInputRef.current) imageInputRef.current.value = "";
@@ -189,7 +210,7 @@ export default function StudioPage() {
       const response = await fetch("/api/editor/video", { method: "POST", credentials: "same-origin", headers: { "content-type": "video/mp4" }, body: selectedVideo });
       const result: any = await response.json();
       if (!response.ok) throw new Error(result.error || "Video upload failed.");
-      insertAtCursor("\n\n![" + selectedVideo.name.replace(/\.[^.]+$/, "").replace(/[-_\[\]()]+/g, " ") + "](" + result.url + ")\n\n");
+      insertAtSavedPosition("\n\n![" + selectedVideo.name.replace(/\.[^.]+$/, "").replace(/[-_\[\]()]+/g, " ") + "](" + result.url + ")\n\n");
       setMessage("Video uploaded and inserted. It will appear in the published story.");
       setSelectedVideo(null); setVideoDuration(null); setVideoPreviewUrl("");
       if (user?.role === "admin") { const usage = await fetch("/api/admin/media-usage", { credentials: "same-origin" }); if (usage.ok) setMediaUsage(await usage.json()); }
@@ -353,9 +374,9 @@ export default function StudioPage() {
                   <button type="button" onClick={insertLink}>↗ Link</button>
                   <button type="button" onClick={insertImage}>▧ Image URL</button>
                   <input ref={imageInputRef} type="file" accept="image/jpeg,image/png,image/webp" multiple hidden onChange={event => { void uploadImages(event.target.files); }} />
-                  <button type="button" disabled={uploadingImages || uploadingVideo} onClick={() => imageInputRef.current?.click()}>{uploadingImages ? "Uploading…" : "▧ Upload images"}</button>
+                  <button type="button" disabled={uploadingImages || uploadingVideo} onPointerDown={rememberInsertionPoint} onClick={() => imageInputRef.current?.click()}>{uploadingImages ? "Uploading…" : "▧ Upload images"}</button>
                   <input ref={videoInputRef} type="file" accept="video/mp4,.mp4" hidden onChange={event => selectVideo(event.target.files?.[0] || null)} />
-                  <button type="button" disabled={uploadingVideo || uploadingImages} onClick={() => videoInputRef.current?.click()}>▶ Upload MP4 video</button>
+                  <button type="button" disabled={uploadingVideo || uploadingImages} onPointerDown={rememberInsertionPoint} onClick={() => videoInputRef.current?.click()}>▶ Upload MP4 video</button>
                   <button type="button" onClick={() => insertVideo("youtube")}>▶ YouTube</button>
                   <button type="button" onClick={() => insertVideo("facebook")}>f Facebook</button>
                   <button type="button" onClick={() => insertVideo("tiktok")}>♪ TikTok</button>
@@ -366,7 +387,7 @@ export default function StudioPage() {
                 </div>
                 {uploadProgress && <p className="word-upload-status" role="status">{uploadProgress}</p>}
                 {videoPreviewUrl && selectedVideo && <div className="video-upload-preview"><video src={videoPreviewUrl} controls playsInline preload="metadata" onLoadedMetadata={event => { const duration = event.currentTarget.duration; setVideoDuration(duration); if (duration > 90) setMessage("This video is " + Math.ceil(duration) + " seconds. The maximum is 90 seconds."); }} /><p>{selectedVideo.name} · {(selectedVideo.size / (1024 * 1024)).toFixed(2)} MB · {videoDuration === null ? "Checking duration…" : Math.ceil(videoDuration) + " seconds"}</p><div><button type="button" disabled={uploadingVideo || videoDuration === null || !Number.isFinite(videoDuration) || videoDuration <= 0 || videoDuration > 90} onClick={() => void uploadVideo()}>{uploadingVideo ? "Uploading…" : "Upload and insert video"}</button><button type="button" disabled={uploadingVideo} onClick={() => { setSelectedVideo(null); setVideoDuration(null); setVideoPreviewUrl(""); }}>Remove</button></div></div>}
-                <p>Images: up to 8 at a time, 5 MB each. Direct video: MP4 only, maximum 10 MB and 90 seconds. Preview each video before uploading. YouTube, Facebook and TikTok embeds remain available.</p>
+                <p>Place your cursor in the story first; uploaded media is inserted at that exact position. Images: up to 8 at a time, 5 MB each. Direct video: MP4 only, maximum 10 MB and 90 seconds. Preview each video before uploading. YouTube, Facebook and TikTok embeds remain available.</p>
               </div>}
               {activeTab === "Layout" && <div className="word-tab-panel word-layout-tools" role="tabpanel" aria-label="Layout tools"><label>Page width<select value={pageWidth} onChange={event => setPageWidth(event.target.value as typeof pageWidth)}><option value="narrow">Narrow</option><option value="standard">Standard</option><option value="wide">Wide</option></select></label><label>Line spacing<select value={lineSpacing} onChange={event => setLineSpacing(event.target.value as typeof lineSpacing)}><option value="1.5">1.5</option><option value="1.8">1.8</option><option value="2">Double</option></select></label><label>Paragraph alignment<select value={textAlign} onChange={event => setTextAlign(event.target.value as typeof textAlign)}><option value="left">Left</option><option value="justify">Justified</option><option value="center">Centered</option></select></label></div>}
               {activeTab === "Review" && <div className="word-tab-panel word-review-tools" role="tabpanel" aria-label="Review tools"><div><strong>{wordCount}</strong><span>Words</span></div><div><strong>{bodyText.length}</strong><span>Characters</span></div><div><strong>{Math.max(1, Math.ceil(wordCount / 200))}</strong><span>Min. read</span></div><p>Editorial check: verify names, dates, figures and source links before publishing. Read the story once for clarity and once for accuracy.</p></div>}
