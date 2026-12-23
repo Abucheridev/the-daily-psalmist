@@ -207,6 +207,85 @@ export async function handleApi(request: Request, env: Env): Promise<Response> {
         return json({ key, url: new URL("/media/" + key, request.url).toString(), size: totalBytes }, 201);
       }
 
+      if (request.method === "POST" && url.pathname === "/api/editor/video") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (!canManageArticles(user)) return fail("You do not have editorial access.", 403);
+        if (!env.MEDIA) return fail("Video storage is not configured.", 503);
+        const retryAfter = await consumeRateLimit(env, "video:user:" + user.id, 10, 3600);
+        if (retryAfter) return json({ error: "You have reached the hourly video upload limit. Try again later." }, 429, { "retry-after": String(retryAfter) });
+        const maxBytes = 10 * 1024 * 1024;
+        const declaredLength = Number(request.headers.get("content-length") ?? 0);
+        if (declaredLength > maxBytes) return fail("Each video must be 10 MB or smaller.", 413);
+        if ((request.headers.get("content-type") || "").split(";")[0].trim().toLowerCase() !== "video/mp4")
+          return fail("Upload an MP4 video.", 415);
+        const reader = request.body?.getReader();
+        if (!reader) return fail("Video file is empty.", 400);
+        const chunks: Uint8Array[] = [];
+        let totalBytes = 0;
+        while (true) {
+          const part = await reader.read();
+          if (part.done) break;
+          totalBytes += part.value.byteLength;
+          if (totalBytes > maxBytes) { await reader.cancel(); return fail("Each video must be 10 MB or smaller.", 413); }
+          chunks.push(part.value);
+        }
+        if (!totalBytes) return fail("Video file is empty.", 400);
+        const bytes = new Uint8Array(totalBytes);
+        let offset = 0;
+        for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+        const ascii = (start: number, end: number) => String.fromCharCode(...bytes.subarray(start, end));
+        if (bytes.length < 16 || ascii(4, 8) !== "ftyp") return fail("The selected file is not a valid MP4 video.", 415);
+        let durationSeconds: number | null = null;
+        for (let i = 4; i + 24 < bytes.length; i++) {
+          if (ascii(i, i + 4) !== "mvhd") continue;
+          const version = bytes[i + 4];
+          const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+          const timescaleOffset = i + (version === 1 ? 24 : 16);
+          const durationOffset = i + (version === 1 ? 28 : 20);
+          if (version > 1 || durationOffset + (version === 1 ? 8 : 4) > bytes.length) continue;
+          const timescale = view.getUint32(timescaleOffset);
+          const duration = version === 1 ? Number(view.getBigUint64(durationOffset)) : view.getUint32(durationOffset);
+          if (timescale > 0 && Number.isFinite(duration)) durationSeconds = duration / timescale;
+          break;
+        }
+        if (durationSeconds === null) return fail("Could not verify this MP4 video's duration. Export it as a standard MP4 and try again.", 415);
+        if (durationSeconds <= 0 || durationSeconds > 90) return fail("Videos must be 90 seconds or shorter.", 400);
+        let storedBytes = 0;
+        let cursor: string | undefined;
+        do {
+          const page = await env.MEDIA.list({ prefix: "articles/", cursor, limit: 1000 });
+          storedBytes += page.objects.reduce((sum, object) => sum + object.size, 0);
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+        if (storedBytes + totalBytes > 10_000_000_000)
+          return fail("The media storage allowance is full. An administrator must review storage before another video can be uploaded.", 507);
+        const key = "articles/" + user.id + "/" + crypto.randomUUID() + ".mp4";
+        await env.MEDIA.put(key, bytes, {
+          httpMetadata: { contentType: "video/mp4", cacheControl: "public, max-age=31536000, immutable" },
+          customMetadata: { uploadedBy: user.id, mediaType: "video", durationSeconds: String(Math.round(durationSeconds)) },
+        });
+        await audit(env, user.id, "article_video_uploaded", "media", key);
+        return json({ key, url: new URL("/media/" + key, request.url).toString(), size: totalBytes, durationSeconds }, 201);
+      }
+
+      if (request.method === "GET" && url.pathname === "/api/admin/media-usage") {
+        const user = await currentUser(request, env);
+        if (!user) return fail("Sign in required.", 401);
+        if (user.role !== "admin") return fail("Administrator access required.", 403);
+        if (!env.MEDIA) return fail("Media storage is not configured.", 503);
+        let bytes = 0, objects = 0;
+        let cursor: string | undefined;
+        do {
+          const page = await env.MEDIA.list({ prefix: "articles/", cursor, limit: 1000 });
+          bytes += page.objects.reduce((sum, object) => sum + object.size, 0);
+          objects += page.objects.length;
+          cursor = page.truncated ? page.cursor : undefined;
+        } while (cursor);
+        const allowance = 10_000_000_000;
+        return json({ bytes, objects, allowanceBytes: allowance, percent: Math.min(100, bytes / allowance * 100), warning: bytes >= 9_000_000_000 });
+      }
+
       if (request.method === "GET" && url.pathname === "/api/health")
         return json({ ok: true, service: "daily-psalmist-api" });
 
@@ -708,16 +787,48 @@ export async function handleMedia(request: Request, env: Env): Promise<Response>
     let key = "";
     try { key = decodeURIComponent(url.pathname.slice("/media/".length)); } catch { return fail("Image not found.", 404); }
     const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}";
-    if (!new RegExp("^articles/" + uuid + "/" + uuid + "\\.(?:jpg|png|webp)$").test(key))
-      return fail("Image not found.", 404);
-    const object = await env.MEDIA.get(key);
-    if (!object) return fail("Image not found.", 404);
+    if (!new RegExp("^articles/" + uuid + "/" + uuid + "\\.(?:jpg|png|webp|mp4)$").test(key))
+      return fail("Media not found.", 404);
+    const rangeHeader = request.method === "GET" ? request.headers.get("range") : null;
+    let range: { offset: number; length: number } | undefined;
+    let rangeStart = 0;
+    let rangeEnd = 0;
+    let fullSize: number | undefined;
+    if (rangeHeader) {
+      const metadata = await env.MEDIA.head(key);
+      if (!metadata) return fail("Media not found.", 404);
+      fullSize = metadata.size;
+      const match = rangeHeader.match(/^bytes=(\d*)-(\d*)$/);
+      if (!match || (!match[1] && !match[2])) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + fullSize } });
+      if (!match[1]) {
+        const suffix = Number(match[2]);
+        if (!Number.isSafeInteger(suffix) || suffix <= 0) return new Response(null, { status: 416, headers: { "content-range": "bytes */" + fullSize } });
+        rangeStart = Math.max(0, fullSize - suffix);
+        rangeEnd = fullSize - 1;
+      } else {
+        rangeStart = Number(match[1]);
+        rangeEnd = match[2] ? Number(match[2]) : fullSize - 1;
+      }
+      if (!Number.isSafeInteger(rangeStart) || !Number.isSafeInteger(rangeEnd) || rangeStart < 0 || rangeEnd < rangeStart || rangeStart >= fullSize)
+        return new Response(null, { status: 416, headers: { "content-range": "bytes */" + fullSize } });
+      rangeEnd = Math.min(rangeEnd, fullSize - 1);
+      range = { offset: rangeStart, length: rangeEnd - rangeStart + 1 };
+    }
+    const object = await env.MEDIA.get(key, range ? { range } : undefined);
+    if (!object) return fail("Media not found.", 404);
     const headers = new Headers();
     object.writeHttpMetadata(headers);
     headers.set("etag", object.httpEtag);
     headers.set("cache-control", "public, max-age=31536000, immutable");
     headers.set("x-content-type-options", "nosniff");
-    return new Response(request.method === "HEAD" ? null : object.body, { headers });
+    headers.set("accept-ranges", "bytes");
+    let status = 200;
+    if (range && fullSize !== undefined) {
+      headers.set("content-range", "bytes " + rangeStart + "-" + rangeEnd + "/" + fullSize);
+      headers.set("content-length", String(range.length));
+      status = 206;
+    }
+    return new Response(request.method === "HEAD" ? null : object.body, { status, headers });
   } catch {
     return fail("Image is temporarily unavailable.", 503);
   }
