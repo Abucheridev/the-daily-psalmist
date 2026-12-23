@@ -51,7 +51,7 @@ export default function StudioPage() {
     const selectedText = bodyText.slice(start, end) || "your text";
     const next = bodyText.slice(0, start) + before + selectedText + after + bodyText.slice(end);
     setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\\s+/).length : 0);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
     requestAnimationFrame(() => {
       editor.focus();
       const cursor = start + before.length + selectedText.length + after.length;
@@ -63,10 +63,10 @@ export default function StudioPage() {
     const editor = editorRef.current;
     if (!editor) return;
     const start = editor.selectionStart;
-    const lineStart = bodyText.lastIndexOf("\\n", start - 1) + 1;
+    const lineStart = bodyText.lastIndexOf("\n", start - 1) + 1;
     const next = bodyText.slice(0, lineStart) + prefix + bodyText.slice(lineStart);
     setBodyText(next);
-    setWordCount(next.trim() ? next.trim().split(/\\s+/).length : 0);
+    setWordCount(next.trim() ? next.trim().split(/\s+/).length : 0);
     requestAnimationFrame(() => { editor.focus(); editor.setSelectionRange(start + prefix.length, start + prefix.length); });
   }
 
@@ -184,7 +184,7 @@ export default function StudioPage() {
                   <textarea className="word-subtitle-input" name="excerpt" rows={2} maxLength={500} placeholder="Add a short summary or standfirst (optional)" aria-label="Story summary" />
                   <div className="word-author-line">By {user?.fullName || "Your name"} · The Daily Psalmist</div>
                   <div className="word-page-rule" />
-                  <textarea ref={editorRef} className="word-writing-canvas" value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
+                  <textarea ref={editorRef} className="word-writing-canvas" value={bodyText} onChange={event => { const value = event.target.value; setBodyText(value); setWordCount(value.trim() ? value.trim().split(/\s+/).length : 0); }} required minLength={30} maxLength={100000} placeholder="Begin your story here…&#10;&#10;Write clearly. Verify facts. Give readers the context they need." aria-label="Story body" />
                 </div>
               </div>
               <div className="word-statusbar"><span>English (Kenya)</span><span>{wordCount} words</span><span>{bodyText.length} characters</span><span>Draft mode</span></div>
